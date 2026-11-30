@@ -97,6 +97,7 @@ canvas{display:block;width:100%;border-radius:20px;background:var(--dark);touch-
 .you.bad{background:#7a0014;color:#fff}.you.ok{background:#119a52;color:#fff}
 .rank li.meh{background:rgba(42,7,16,.1);border-radius:8px;padding-inline:8px}
 .tq button.pick{outline:3px solid var(--dark)}.tq button:disabled{opacity:1}
+#stuck{position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:20;background:#1d0b12;border:2px solid var(--card);border-radius:18px;padding:14px;text-align:center;box-shadow:0 10px 30px rgba(0,0,0,.6)}#stuck p{margin:0 0 4px;font-weight:700}
 details.set{margin-top:10px;background:rgba(255,255,255,.04);border-radius:14px;padding:10px 12px;box-shadow:inset 0 0 0 1px rgba(233,185,73,.25)}
 details.set summary{font-weight:800;cursor:pointer;min-height:32px;display:flex;align-items:center}
 .coaster .chip:disabled{opacity:1}
@@ -200,7 +201,7 @@ play(el,done){
   if(!start){start=performance.now();pd.className='pad go';t.textContent='Tryck igen vid 5,00';SFX.go();tick()}
   else{over=true;cancelAnimationFrame(raf);const s=(performance.now()-start)/1000;n.textContent=s.toFixed(2);t.textContent='Du stoppade på '+s.toFixed(2)+' s';pd.className='pad idle';later(()=>done(Math.abs(s-5)),1200)}});
 }},
-{id:'kulan',name:'Kulan',desc:'Styr kulan genom labyrinten till det gröna målet. Rör du en vägg börjar du om. Håll fingret var som helst och dra: ju längre du drar, desto snabbare rullar kulan.',low:true,base:14,fmt:v=>v>=30?'Hann inte':v.toFixed(1)+' s',goal:t=>'Under '+Math.round(t)+' s',
+{id:'kulan',name:'Kulan',desc:'Styr kulan genom labyrinten till det gröna målet. Rör du en vägg börjar du om. Luta telefonen (läget när spelet startar räknas som plant) eller håll fingret och dra.',low:true,base:12,fmt:v=>v>=30?'Hann inte':v.toFixed(1)+' s',goal:t=>'Under '+Math.round(t)+' s',
 play(el,done){
  el.innerHTML='<p class="mid" id="t" style="text-align:center;margin:0 0 8px">Tid: 0.0 s</p><canvas id="cv"></canvas><p class="note" id="mode">Dra fingret för att styra – släpp så stannar kulan</p>';
  const cv=el.querySelector('#cv'),ctx=cv.getContext('2d'),t=el.querySelector('#t'),mode=el.querySelector('#mode');
@@ -209,11 +210,10 @@ play(el,done){
  const U=Math.min(W,H/1.3),r=U*.028,th=U*.02;
  /* korridorer: fyra våningar, öppningar växelvis höger/vänster, små pinnar som tvingar sicksack */
  const walls=[
-  {x:0,y:H*.25,w:W*.7,h:th},{x:W*.3,y:H*.5,w:W*.7,h:th},{x:0,y:H*.75,w:W*.7,h:th},
-  {x:W*.5,y:H*.25+th,w:th,h:H*.085},{x:W*.45,y:H*.75-H*.085,w:th,h:H*.085}];
+  {x:0,y:H*.25,w:W*.66,h:th},{x:W*.34,y:H*.5,w:W*.66,h:th},{x:0,y:H*.75,w:W*.66,h:th}];
  const St={x:W*.1,y:H*.12},G={x:W*.12,y:H*.88,r:U*.07};
  let b={x:St.x,y:St.y,vx:0,vy:0},jx=0,jy=0,tilt=false,start=performance.now(),last=start,raf=0,touch=null,flash=0;
- const ori=e=>{if(e.gamma==null)return;if(!tilt){tilt=true;mode.textContent='Lutning aktiv'}jx=Math.max(-1,Math.min(1,e.gamma/25));jy=Math.max(-1,Math.min(1,(e.beta-25)/25))};
+ let g0=0,b0=0;const dz=v=>Math.abs(v)<2?0:v;const ori=e=>{if(e.gamma==null)return;if(!tilt){tilt=true;g0=e.gamma;b0=e.beta;mode.textContent='Lutning aktiv – telefonens läge vid start räknas som plant'}jx=Math.max(-1,Math.min(1,dz(e.gamma-g0)/18));jy=Math.max(-1,Math.min(1,dz(e.beta-b0)/18))};
  window.addEventListener('deviceorientation',ori);
  cv.addEventListener('pointerdown',e=>{touch={x:e.clientX,y:e.clientY};try{cv.setPointerCapture(e.pointerId)}catch(_){}});
  cv.addEventListener('pointermove',e=>{if(!touch||tilt)return;const dx=e.clientX-touch.x,dy=e.clientY-touch.y,m=Math.hypot(dx,dy),k=Math.min(1,m/70)/(m||1);jx=dx*k;jy=dy*k});
@@ -465,14 +465,32 @@ function nextUpd(){
  return spinState(r);
 }
 const once=k=>{if(advanced[k])return false;advanced[k]=1;return true};
+let stuckSince=0,stuckKey='';
+/* Är rundan klar men har inte gått vidare? (alla resultat finns / svar finns / utdelning gjord) */
+function readyToAdvance(st){
+ if(!room)return false;
+ if(st.phase==='play'){const res=resOf();return asArr(st.parts).every(id=>res[id]!=null||!(room.players||{})[id]||room.players[id].on===false)}
+ if(st.phase==='triv')return resOf()[st.target]!=null;
+ if(st.phase==='triv2')return(((room.res2||{})[st.round])||{})[st.target]!=null;
+ if(st.phase==='result')return!!(st.out&&st.out.give&&!st.out.given&&(room.give||{})[st.round]);
+ if(st.phase==='spin')return Date.now()-st.t>9000;
+ return false;
+}
+function retryKeys(st){const k=st.phase+st.round+':'+st.v;['spin','play','triv','triv2','give'].forEach(x=>delete advanced[x+k]);['fp','ft','ft2'].forEach(x=>delete advanced[x+st.round])}
 function hostTick(){
  if(!room)return;
  const on=online();
  /* värdbyte om värden försvunnit */
  const host=(room.players||{})[room.host];
  if((!host||host.on===false)&&on.length&&on[0].id===me&&room.host!==me){U({host:me});return}
- if(!isHost)return;
  const st=ST(),key=st.phase+st.round+':'+st.v;
+ if(readyToAdvance(st)){if(stuckKey!==key){stuckKey=key;stuckSince=Date.now()}}else{stuckKey='';stuckSince=0}
+ const stuckFor=stuckSince?Date.now()-stuckSince:0;
+ const sb=document.getElementById('stuck');
+ if(!isHost){if(stuckFor>6000&&!sb){const d=document.createElement('div');d.id='stuck';d.innerHTML='<p>Spelet verkar ha fastnat hos värden.</p><button class="y" id="stk">Ta över som värd och fortsätt</button>';document.body.appendChild(d);d.querySelector('#stk').addEventListener('click',()=>{d.remove();U({host:me})})}
+  if(!stuckFor&&sb)sb.remove();return}
+ if(sb)sb.remove();
+ if(stuckFor>3000){retryKeys(st);stuckSince=Date.now()}
  if(st.phase==='spin'&&Date.now()-st.t>4300&&once('spin'+key)){
   const s=Object.assign({},st,{v:Date.now()});
   if(st.kind==='solo'||st.kind==='alla'){s.phase='play';s.parts=st.kind==='alla'?on.map(p=>p.id):[st.target]}
@@ -545,7 +563,7 @@ function finishCard(){
 }
 function startGame(){
  advanced={};
- const upd={res:null,res2:null,give:null,jdone:null};
+ const upd={res:null,res2:null,give:null,guess:null,guess2:null,jdone:null};
  plist().forEach(p=>upd['players/'+p.id+'/sips']=0);
  room.state={phase:'lobby',round:0};room.jdone=null;room.used=null;
  const s=spinState(1),used={};
@@ -581,7 +599,7 @@ function scStart(msg){
  <div class="coaster" style="margin-top:18px"><h2>Gå med i ett rum</h2><input id="cd" maxlength="4" placeholder="Rumskod" autocomplete="off" style="text-transform:uppercase;text-align:center;font-size:22px;letter-spacing:.2em" value="${esc(hc)}"><button id="jn">Gå med</button></div>
  <button class="y" id="cr">Skapa nytt rum</button>
  <p class="note" id="er"></p><div class="grow"></div>
- <p class="note">Förloraren tar klunkar. Det går lika bra med vatten eller läsk. Drick med måtta.</p>`;
+ <p class="note">Förloraren tar klunkar. Det går lika bra med vatten eller läsk. Drick med måtta.</p><p class="note" style="opacity:.5">Version 3</p>`;
  const nm=app.querySelector('#nm'),er=app.querySelector('#er');
  const nameOk=()=>{const v=nm.value.trim();if(!v){er.textContent='Skriv ditt namn först.';nm.focus();return null}store('bj-name',v);askMotion();return v};
  app.querySelector('#cr').addEventListener('click',async()=>{const n=nameOk();if(!n)return;er.textContent='Skapar rum…';
@@ -596,7 +614,10 @@ function scStart(msg){
   connect(c)});
 }
 function askMotion(){try{if(window.DeviceOrientationEvent&&typeof DeviceOrientationEvent.requestPermission==='function')DeviceOrientationEvent.requestPermission().catch(()=>{})}catch(e){}}
+let wl=null;const wake=async()=>{try{if('wakeLock' in navigator&&document.visibilityState==='visible'&&!wl){wl=await navigator.wakeLock.request('screen');wl.addEventListener('release',()=>{wl=null})}}catch(e){}};
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){wake();if(code&&DB)DB.update(ROOT()+'/players/'+me,{on:true})}});
 function connect(c){
+ wake();
  code=c;try{history.replaceState(null,'','#'+c)}catch(e){location.hash=c}
  DB.onDis(ROOT()+'/players/'+me+'/on',false);
  DB.update(ROOT()+'/players/'+me,{on:true});
@@ -724,14 +745,26 @@ function trivScreen(follow){
  app.innerHTML=`${header()}<div class="coaster" style="padding:24px 16px"><p class="mid" style="margin:0 0 4px">${follow?'Följdfråga':'Svår trivia'} – ${mine?'du svarar!':esc(pname(st.target))+' svarar'}</p>
  ${head}${follow?`<p style="margin:0 0 8px;font-size:14px">${esc(q0[0])} <b>${esc(q0[1])}</b></p>`:''}
  <div class="big" style="font-size:clamp(21px,6vw,30px)">${esc(q[0])}</div>
- <div class="tq">${order.map((o,i)=>`<button data-i="${i}" ${mine?'':'disabled'}>${esc(opts[o])}</button>`).join('')}</div></div>
+ <div class="tq">${order.map((o,i)=>`<button data-i="${i}">${esc(opts[o])}</button>`).join('')}</div>${mine?'':'<p id="gn" style="margin:10px 0 0;font-size:14px">Gissa du också – det räknas inte, men du får se om du hade rätt.</p>'}</div>
  <div class="grow"></div>${chipsMP()}`;
  if(follow)SFX.go();
- if(mine){vib([60,40,60]);let sent=false;app.querySelectorAll('.tq button').forEach(b=>b.addEventListener('click',()=>{if(sent)return;sent=true;DB.set(ROOT()+path,+b.dataset.i);app.querySelectorAll('.tq button').forEach(x=>x.disabled=true);b.classList.add('pick')}))}
+ let sent=false;
+ app.querySelectorAll('.tq button').forEach(b=>b.addEventListener('click',()=>{if(sent)return;sent=true;
+  const i=+b.dataset.i;
+  if(mine)DB.set(ROOT()+path,i);else DB.set(ROOT()+(follow?'/guess2/':'/guess/')+st.round+'/'+me,order[i]===0?1:0);
+  app.querySelectorAll('.tq button').forEach(x=>x.disabled=true);b.classList.add('pick');
+  if(!mine){const n=app.querySelector('#gn');if(n)n.textContent='Din gissning är sparad. Rätt svar visas när '+pname(st.target)+' har svarat.'}}));
+ if(mine)vib([60,40,60]);
  return{update:refreshChips};
 }
 const scTriv=()=>trivScreen(false),scTriv2=()=>trivScreen(true);
 
+function guessLine(st){
+ const g=((room.guess||{})[st.round])||{},ids=Object.keys(g);if(!ids.length)return'';
+ const right=ids.filter(id=>+g[id]===1).map(pname),wrong=ids.filter(id=>+g[id]!==1).map(pname);
+ const mine=g[me]!=null?(+g[me]===1?' · Du gissade rätt!':' · Du gissade fel.'):'';
+ return `<p style="margin:10px 0 0;font-size:14px">Gissade rätt: <b>${right.map(esc).join(', ')||'ingen'}</b>${wrong.length?' · fel: '+wrong.map(esc).join(', '):''}${mine}</p>`;
+}
 function scResult(){
  const st0=ST();let alloc={},played=false;
  const draw=()=>{
@@ -747,7 +780,7 @@ function scResult(){
   const f=o.f,fq=q[3],fin=f?f.ok:o.ok;lost=o.id===me&&!fin;
   html=`<div class="coaster"><p class="mid" style="margin:0 0 6px">${esc(q[0])}</p><p style="margin:0">${esc(pname(o.id))} svarade <b>${esc(o.chosen)}</b> – ${o.ok?'rätt':'fel'}${o.ok?'':', rätt svar: <b>'+esc(q[1])+'</b>'}</p>
   ${f?`<p class="mid" style="margin:12px 0 4px">Följdfråga: ${esc(fq[0])}</p><p style="margin:0">Svar: <b>${esc(f.chosen)}</b> – ${f.ok?'rätt':'fel'}${f.ok?'':', rätt svar: <b>'+esc(fq[1])+'</b>'}</p>`:''}
-  <div class="big" style="margin-top:8px">${fin?'Rätt!':'Fel!'}</div><p style="margin:6px 0 0;font-weight:700">${fin?esc(pname(o.id))+' delar ut '+o.n:esc(pname(o.id))+' dricker '+o.n}</p></div>`;
+  <div class="big" style="margin-top:8px">${fin?'Rätt!':'Fel!'}</div><p style="margin:6px 0 0;font-weight:700">${fin?esc(pname(o.id))+' delar ut '+o.n:esc(pname(o.id))+' dricker '+o.n}</p>${guessLine(st)}</div>`;
   if(o.id===me)html+=youLine(!fin,o.n).replace('Du klarade dig','Rätt – dela ut '+o.n);
  }
  /* utdelning */
