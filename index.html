@@ -1,0 +1,728 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Booze Jinda – multiplayer</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bungee&family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<style>
+/* VOICE: rowdy pub night, short shouted lines
+   IDEA: a beer coaster (ölunderlägg) passed around the table
+   PICTURE: the round coaster card holding the spin / current game
+   COLOUR and TYPE: cherry red ground, sun yellow coaster, white ink; Bungee + Inter
+   LAYOUT: one column, coaster centred, big thumb buttons at the bottom */
+:root{color-scheme:light dark;--bg:#0c0407;--card:#e9b949;--ink:#fff;--dark:#2a0710;--ok:#1fbf6b;--bad:#ff4d4d}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{margin:0;background:radial-gradient(ellipse 90% 55% at 50% 0%,rgba(140,14,40,.55),transparent 70%),radial-gradient(ellipse 70% 50% at 80% 100%,rgba(70,10,60,.45),transparent 70%),var(--bg);background-attachment:fixed;min-height:100%;color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip;user-select:none;-webkit-user-select:none}
+#app{max-width:560px;margin:0 auto;min-height:100%;display:flex;flex-direction:column;padding:20px 16px calc(20px + env(safe-area-inset-bottom))}
+h1{font:400 clamp(36px,11vw,52px)/1.05 Bungee,Impact,sans-serif;margin:8px 0 4px;text-align:center;color:var(--card);text-shadow:0 4px 0 #000,0 0 30px rgba(233,185,73,.35)}
+h2{font:400 24px/1.1 Bungee,Impact,sans-serif;margin:0 0 6px}
+h3{font-size:15px;margin:18px 0 6px;font-weight:800}
+.sub{text-align:center;opacity:.85;margin:0 0 18px}
+.coaster{background:linear-gradient(160deg,#f1c95e,#c9952c);color:var(--dark);border-radius:28px;padding:22px 18px;box-shadow:0 10px 0 rgba(0,0,0,.5),0 0 50px rgba(233,185,73,.18),inset 0 0 0 6px rgba(42,7,16,.14);text-align:center;margin:8px 0 16px}
+.coaster.round{aspect-ratio:1;border-radius:50%;display:flex;flex-direction:column;justify-content:center;align-items:center;max-width:320px;width:100%;margin:12px auto 20px;padding:28px}
+.coaster.w{background:#1d0b12;color:#fff;box-shadow:0 10px 0 rgba(0,0,0,.5),inset 0 0 0 2px rgba(233,185,73,.5)}
+.big{font:400 clamp(28px,9vw,44px)/1.08 Bungee,Impact,sans-serif;overflow-wrap:anywhere}
+.mid{font-weight:800;font-size:19px}
+.grow{flex:1}
+button{font:800 18px Inter,sans-serif;border:0;border-radius:16px;min-height:56px;padding:12px 18px;width:100%;cursor:pointer;background:#2a0f18;color:#fff;box-shadow:0 5px 0 rgba(0,0,0,.35);margin-top:10px}
+button:active{transform:translateY(3px);box-shadow:0 2px 0 rgba(0,0,0,.35)}
+button.y{background:var(--card);color:var(--dark)}
+button.ghost{background:transparent;box-shadow:none;border:2px solid rgba(255,255,255,.5);min-height:48px;font-size:16px}
+button:disabled{opacity:.45}
+button:focus-visible,input:focus-visible{outline:3px solid #fff;outline-offset:2px}
+.row{display:flex;gap:8px}.row>*{flex:1}
+input{font:600 16px Inter,sans-serif;width:100%;min-height:52px;border-radius:14px;border:0;padding:0 14px;background:#fff;color:var(--dark)}
+ul{list-style:none;padding:0;margin:0}
+.pl li{display:flex;align-items:center;justify-content:space-between;background:rgba(0,0,0,.18);border-radius:12px;padding:8px 8px 8px 14px;margin-bottom:6px;font-weight:600}
+.pl li button{width:44px;min-height:40px;margin:0;padding:0;background:rgba(255,255,255,.15);box-shadow:none}
+.top{display:flex;justify-content:space-between;align-items:center;font-size:13px;font-weight:700;opacity:.9;margin-bottom:6px}
+.score{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin-bottom:6px}
+.score span{background:rgba(0,0,0,.22);border-radius:99px;padding:4px 12px;font-size:14px;font-weight:600;white-space:nowrap}
+.rank li{display:flex;justify-content:space-between;gap:10px;padding:8px 4px;border-bottom:2px dashed rgba(42,7,16,.2);font-weight:700}
+.rank li:last-child{border:0}.rank .lose{color:#c4001a}
+.seg{display:flex;flex-wrap:wrap;gap:6px}
+.seg button,.chip{flex:1 1 auto;width:auto;min-height:44px;margin:0;padding:8px 12px;font-size:15px;background:rgba(0,0,0,.22);box-shadow:none;border-radius:12px}
+.seg button.on,.chip.on{background:var(--card);color:var(--dark)}
+.chips{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin-top:12px}
+.coaster .chip{background:rgba(42,7,16,.12);color:var(--dark)}
+.coaster .chip.on{background:var(--dark);color:#fff}
+.pad{position:relative;flex:1;min-height:380px;border-radius:24px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:20px;touch-action:none;transition:background .1s;overflow:hidden}
+.wait{background:#7a0014}.go{background:#119a52}.idle{background:rgba(255,255,255,.05);box-shadow:inset 0 0 0 1px rgba(233,185,73,.25)}
+canvas{display:block;width:100%;border-radius:20px;background:var(--dark);touch-action:none}
+.note{font-size:13px;opacity:.8;text-align:center;margin-top:14px}
+.dot{position:absolute;width:64px;height:64px;margin:-32px 0 0 -32px;border-radius:50%;background:var(--card);box-shadow:0 5px 0 rgba(0,0,0,.3)}
+.ring{position:absolute;width:110px;height:110px;margin:-55px 0 0 -55px;border-radius:50%;border:6px solid var(--card);background:rgba(255,210,63,.15)}
+.ring.in{background:rgba(31,191,107,.55);border-color:#fff}
+.simon{display:grid;grid-template-columns:1fr 1fr;gap:12px;width:100%;max-width:340px;aspect-ratio:1}
+.simon.s9{grid-template-columns:repeat(3,1fr);gap:9px}
+.simon div{border-radius:22px;opacity:.35;transition:opacity .08s,transform .08s}
+.simon div.lit{opacity:1;transform:scale(1.04)}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:10px;width:100%}
+.cols button{margin:0;min-height:64px;background:rgba(0,0,0,.35)}
+.mb{background:var(--card);color:var(--dark);border-radius:8px;padding:1px 7px;margin-left:6px;white-space:nowrap}
+.tq{display:grid;gap:8px;margin-top:14px}.tq button{margin:0;min-height:52px;font-size:16px;background:rgba(42,7,16,.1);color:var(--dark);box-shadow:none}
+.tq button.right{background:#1fbf6b;color:#fff}.tq button.wrong{background:#c4001a;color:#fff}
+.jinda{position:fixed;inset:0;z-index:9;overflow:auto;background:radial-gradient(circle at 50% 38%,#7a0f26,#1a0510 55%,#050102 100%);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;text-align:center;animation:fade .3s}
+.jbox{position:relative;width:min(62vw,240px,33vh);margin-top:6vh;animation:slide 1s cubic-bezier(.2,1.6,.4,1) both}
+.photo{border-radius:22px;overflow:hidden;border:6px solid var(--card);box-shadow:0 0 0 3px #0b0306,0 0 60px rgba(233,185,73,.45),0 20px 40px rgba(0,0,0,.6);animation:bob .7s 1s ease-in-out infinite alternate;background:#000}
+.photo img{display:block;width:100%;aspect-ratio:3/4;object-fit:cover}
+.crown{position:absolute;left:50%;top:-14%;width:46%;transform:translateX(-50%) rotate(-6deg);z-index:2;filter:drop-shadow(0 6px 0 rgba(0,0,0,.5));animation:stamp .5s .7s both}
+.stamp{position:absolute;right:-18%;top:-6%;font:400 clamp(56px,18vw,90px)/1 Bungee,Impact,sans-serif;color:var(--card);text-shadow:0 6px 0 var(--dark),0 0 30px rgba(255,210,63,.6);animation:stamp .5s .9s cubic-bezier(.3,1.8,.5,1) both}
+.jname{font:400 clamp(30px,10vw,50px)/1 Bungee,Impact,sans-serif;margin-top:22px;color:var(--card);text-shadow:0 5px 0 var(--dark);animation:stamp .5s .6s both}
+.jtxt{font-size:18px;max-width:340px;margin:10px 0 18px;animation:fade .4s 1.2s both}
+.jinda button{max-width:340px}
+@keyframes slide{from{transform:translateX(-130vw) rotate(-30deg)}to{transform:none}}
+@keyframes stamp{from{transform:scale(4) rotate(-20deg);opacity:0}to{transform:rotate(-8deg);opacity:1}}
+.crown{animation-name:crown}@keyframes crown{from{transform:translate(-50%,-200%) rotate(-30deg);opacity:0}to{transform:translateX(-50%) rotate(-6deg);opacity:1}}
+@keyframes bob{from{transform:rotate(-4deg) translateY(0)}to{transform:rotate(4deg) translateY(-8px)}}
+@keyframes fade{from{opacity:0}to{opacity:1}}
+@media(prefers-reduced-motion:reduce){.jbox,.photo,.crown,.stamp,.jname,.jtxt{animation:none}}
+.spin{animation:wob .12s infinite alternate}
+@keyframes wob{from{transform:rotate(-2deg)}to{transform:rotate(2deg)}}
+@media(prefers-reduced-motion:reduce){.spin{animation:none}}
+
+.lbl{display:block;font-weight:800;margin:0 0 6px}
+.code{letter-spacing:.18em;font-size:clamp(44px,15vw,64px)}
+.qr{display:flex;justify-content:center;margin-top:10px}.qr img,.qr canvas{background:#fff;padding:8px;border-radius:12px}
+.pl li.off,.score span.off{opacity:.45}.score span.me{outline:2px solid var(--card)}
+.wl li{display:flex;justify-content:space-between;gap:10px;padding:7px 2px;border-bottom:1px dashed rgba(233,185,73,.3);font-weight:600}.wl li:last-child{border:0}
+.you{border-radius:16px;padding:14px;text-align:center;font:400 22px/1.15 Bungee,Impact,sans-serif;margin:0 0 14px}
+.you.bad{background:#7a0014;color:#fff}.you.ok{background:#119a52;color:#fff}
+.rank li.meh{background:rgba(42,7,16,.1);border-radius:8px;padding-inline:8px}
+.tq button.pick{outline:3px solid var(--dark)}.tq button:disabled{opacity:1}
+details.set{margin-top:10px;background:rgba(255,255,255,.04);border-radius:14px;padding:10px 12px;box-shadow:inset 0 0 0 1px rgba(233,185,73,.25)}
+details.set summary{font-weight:800;cursor:pointer;min-height:32px;display:flex;align-items:center}
+.coaster .chip:disabled{opacity:1}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+/* ===== KLISTRA IN DIN FIREBASE-KONFIGURATION HÄR =====
+   Ersätt null med objektet från Firebase, t.ex.
+   const FIREBASE_CONFIG = { apiKey: "...", authDomain: "...", databaseURL: "https://...firebasedatabase.app", projectId: "...", appId: "..." };
+   Lämnar du null körs spelet i testläge (bara mellan flikar i samma webbläsare). */
+const FIREBASE_CONFIG = {
+  apiKey: "AIzaSyDvnnf0D8R9j7PfOsfh-M8klmLNtqjTsg",
+  authDomain: "booze-jinda.firebaseapp.com",
+  databaseURL: "https://booze-jinda-default-rtdb.europe-west1.firebasedatabase.app",
+  projectId: "booze-jinda",
+  storageBucket: "booze-jinda.firebasestorage.app",
+  messagingSenderId: "492158778612",
+  appId: "1:492158778612:web:719f8640ef5619557732a1"
+};
+</script>
+<script>
+{
+const app=document.getElementById('app');
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const rnd=(a,b)=>a+Math.random()*(b-a);
+const pick=a=>a[Math.floor(Math.random()*a.length)];
+const load=(k,d)=>{try{const v=JSON.parse(localStorage.getItem(k));return v??d}catch(e){return d}};
+const store=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
+const DIFF={latt:1.3,normal:1,svar:.78};
+const PEN={mild:{fail:1,give:1,all:2,card:.5},normal:{fail:2,give:1,all:3,card:1},hard:{fail:4,give:2,all:5,card:1.5}};
+const MIX={spel:{trivia:15,kort:20,solo:45,alla:20},balans:{trivia:30,kort:25,solo:30,alla:15},prat:{trivia:40,kort:35,solo:20,alla:5}};
+const drawKind=()=>{const w=MIX[S.mix]||MIX.balans;let r=Math.random()*(w.trivia+w.kort+w.solo+w.alla);for(const k of ['trivia','kort','solo','alla']){if((r-=w[k])<0)return k}return 'solo'};
+const mult=()=>round>20?4:round>10?2:1;
+const K=x=>Math.ceil(x)*mult();
+const clearAll=()=>{timers.forEach(clearTimeout);timers=[];if(cleanup){cleanup();cleanup=null}};
+const later=(f,ms)=>timers.push(setTimeout(f,ms));
+const pm=()=>{const b=PEN[S.pen];return{fail:K(b.fail),give:K(b.give),all:K(b.all)}};
+const activeGames=()=>{const a=GAMES.filter(g=>!S.off.includes(g.id));return a.length?a:GAMES};
+const target=g=>g.low?g.base*DIFF[S.diff]:Math.ceil(g.base/DIFF[S.diff]);
+const passes=(g,v)=>g.low?v<target(g):v>=target(g);
+const header=()=>'<div class="top"><span>Runda '+round+(S.rounds?' / '+S.rounds:'')+(mult()>1?' <b class="mb">JINDA '+(mult()===2?'I':'II')+' ×'+mult()+'</b>':'')+'</span><span>'+({latt:'Lätt',normal:'Normal',svar:'Svår'})[S.diff]+'</span></div>';
+let round=0,timers=[],cleanup=null;
+/* ---------- LJUD & VIBRATION ---------- */
+let ac=null;
+document.addEventListener('pointerdown',()=>{if(!S.sound)return;try{ac=ac||new(window.AudioContext||window.webkitAudioContext)();if(ac.state==='suspended')ac.resume()}catch(e){}},true);
+const tone=(f,d,type='square',vol=.07,when=0)=>{if(!S.sound||!ac)return;try{const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime+when;o.type=type;o.frequency.value=f;g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.0001,t+d);o.connect(g).connect(ac.destination);o.start(t);o.stop(t+d+.03)}catch(e){}};
+const vib=p=>{if(S.vib&&navigator.vibrate)try{navigator.vibrate(p)}catch(e){}};
+const SFX={
+ tick:()=>tone(1100,.025,'square',.04),
+ land:()=>{tone(523,.12);tone(784,.25,'square',.07,.12);vib([60,40,60])},
+ win:()=>{[523,659,784,1046].forEach((f,i)=>tone(f,.16,'triangle',.09,i*.1));vib(40)},
+ lose:()=>{tone(220,.25,'sawtooth',.08);tone(150,.45,'sawtooth',.08,.22);vib([200,80,300])},
+ go:()=>{tone(880,.12,'square',.08);vib(30)},
+ tap:()=>tone(660,.03,'triangle',.05),
+ bad:()=>{tone(160,.18,'sawtooth',.07);vib(120)},
+ pad:i=>tone([262,294,330,349,392,440,494,523,587][i],.28,'triangle',.09),
+ jinda:()=>{[392,392,523,659,784,1046].forEach((f,i)=>tone(f,i===5?.6:.14,'sawtooth',.08,i*.13));tone(98,1.2,'square',.06,.1);vib([100,60,100,60,400])}
+};
+
+
+/* ---------- MINISPEL ---------- */
+const GAMES=[
+{id:'reakt',name:'Reaktion',desc:'Tryck så fort skärmen blir grön. Trycker du för tidigt förlorar du.',low:true,base:380,fmt:v=>v>=999?'För tidigt!':Math.round(v)+' ms',goal:t=>'Under '+Math.round(t)+' ms',
+play(el,done){
+ el.innerHTML='<div class="pad wait" id="pd"><div class="big">Vänta…</div><p class="mid">Tryck när det blir grönt</p></div>';
+ const pd=el.querySelector('#pd');let t0=0,st='wait';
+ later(()=>{st='go';t0=performance.now();pd.className='pad go';pd.innerHTML='<div class="big">TRYCK!</div>';SFX.go()},rnd(1500,4500));
+ pd.addEventListener('pointerdown',()=>{
+  if(st==='wait'){st='x';clearAll();SFX.bad();done(999)}
+  else if(st==='go'){st='x';done(performance.now()-t0)}});
+}},
+{id:'tapp',name:'Tapparen',desc:'Tryck så många gånger du hinner på 5 sekunder.',low:false,base:32,fmt:v=>v+' tryck',goal:t=>'Minst '+t+' tryck',
+play(el,done){
+ el.innerHTML='<div class="pad idle" id="pd"><div class="big" id="n">0</div><p class="mid" id="t">Börja trycka!</p></div>';
+ const pd=el.querySelector('#pd'),n=el.querySelector('#n'),t=el.querySelector('#t');
+ let c=0,start=0,over=false,iv=null;
+ pd.addEventListener('pointerdown',()=>{
+  if(over)return;
+  if(!start){start=performance.now();pd.className='pad go';
+   iv=setInterval(()=>{const left=5-(performance.now()-start)/1000;
+    if(left<=0){clearInterval(iv);over=true;pd.className='pad idle';t.textContent='Stopp!';later(()=>done(c),600)}
+    else t.textContent=left.toFixed(1)+' s kvar'},50);
+   cleanup=()=>clearInterval(iv)}
+  c++;n.textContent=c;SFX.tap()});
+}},
+{id:'klocka',name:'Klockan',desc:'Stoppa klockan på exakt 5,00 sekunder. Siffrorna försvinner efter 1,5 sekunder.',low:true,base:.3,fmt:v=>v>=9?'Missade':'±'+v.toFixed(2)+' s',goal:t=>'Inom ±'+t.toFixed(2).replace('.',',')+' s',
+play(el,done){
+ el.innerHTML='<div class="pad idle" id="pd"><div class="big" id="n">0.00</div><p class="mid" id="t">Tryck för att starta</p></div>';
+ const pd=el.querySelector('#pd'),n=el.querySelector('#n'),t=el.querySelector('#t');
+ let start=0,raf=0,over=false;
+ const tick=()=>{const s=(performance.now()-start)/1000;n.textContent=s<1.5?s.toFixed(2):'?.??';
+  if(s>12){over=true;done(9);return}raf=requestAnimationFrame(tick)};
+ cleanup=()=>cancelAnimationFrame(raf);
+ pd.addEventListener('pointerdown',()=>{
+  if(over)return;
+  if(!start){start=performance.now();pd.className='pad go';t.textContent='Tryck igen vid 5,00';SFX.go();tick()}
+  else{over=true;cancelAnimationFrame(raf);const s=(performance.now()-start)/1000;n.textContent=s.toFixed(2);t.textContent='Du stoppade på '+s.toFixed(2)+' s';pd.className='pad idle';later(()=>done(Math.abs(s-5)),1200)}});
+}},
+{id:'kulan',name:'Kulan',desc:'Styr kulan genom labyrinten till det gröna målet. Rör du en vägg börjar du om. Håll fingret var som helst och dra: ju längre du drar, desto snabbare rullar kulan.',low:true,base:14,fmt:v=>v>=30?'Hann inte':v.toFixed(1)+' s',goal:t=>'Under '+Math.round(t)+' s',
+play(el,done){
+ el.innerHTML='<p class="mid" id="t" style="text-align:center;margin:0 0 8px">Tid: 0.0 s</p><canvas id="cv"></canvas><p class="note" id="mode">Dra fingret för att styra – släpp så stannar kulan</p>';
+ const cv=el.querySelector('#cv'),ctx=cv.getContext('2d'),t=el.querySelector('#t'),mode=el.querySelector('#mode');
+ const W=cv.clientWidth,H=Math.round(Math.max(300,Math.min(W*1.3,innerHeight-230))),dpr=window.devicePixelRatio||1;
+ cv.style.height=H+'px';cv.width=W*dpr;cv.height=H*dpr;ctx.scale(dpr,dpr);
+ const U=Math.min(W,H/1.3),r=U*.032,th=U*.03;
+ /* korridorer: fyra våningar, öppningar växelvis höger/vänster, små pinnar som tvingar sicksack */
+ const walls=[
+  {x:0,y:H*.25,w:W*.7,h:th},{x:W*.3,y:H*.5,w:W*.7,h:th},{x:0,y:H*.75,w:W*.7,h:th},
+  {x:W*.5,y:H*.25+th,w:th,h:H*.1},{x:W*.42,y:H*.5-H*.1,w:th,h:H*.1},
+  {x:W*.55,y:H*.5+th,w:th,h:H*.1},{x:W*.35,y:H*.75-H*.1,w:th,h:H*.1}];
+ const St={x:W*.1,y:H*.12},G={x:W*.12,y:H*.88,r:U*.07};
+ let b={x:St.x,y:St.y,vx:0,vy:0},jx=0,jy=0,tilt=false,start=performance.now(),last=start,raf=0,touch=null,flash=0;
+ const ori=e=>{if(e.gamma==null)return;if(!tilt){tilt=true;mode.textContent='Lutning aktiv'}jx=Math.max(-1,Math.min(1,e.gamma/25));jy=Math.max(-1,Math.min(1,(e.beta-25)/25))};
+ window.addEventListener('deviceorientation',ori);
+ cv.addEventListener('pointerdown',e=>{touch={x:e.clientX,y:e.clientY};try{cv.setPointerCapture(e.pointerId)}catch(_){}});
+ cv.addEventListener('pointermove',e=>{if(!touch||tilt)return;const dx=e.clientX-touch.x,dy=e.clientY-touch.y,m=Math.hypot(dx,dy),k=Math.min(1,m/70)/(m||1);jx=dx*k;jy=dy*k});
+ const pu=()=>{touch=null;if(!tilt){jx=0;jy=0}};
+ cv.addEventListener('pointerup',pu);cv.addEventListener('pointercancel',pu);
+ cleanup=()=>{cancelAnimationFrame(raf);window.removeEventListener('deviceorientation',ori)};
+ const hit=w=>{const cx=Math.max(w.x,Math.min(b.x,w.x+w.w)),cy=Math.max(w.y,Math.min(b.y,w.y+w.h));return (b.x-cx)**2+(b.y-cy)**2<r*r};
+ const draw=()=>{
+  ctx.fillStyle=flash>0?'#5e0816':'#2a0710';ctx.fillRect(0,0,W,H);
+  ctx.fillStyle='#1fbf6b';ctx.beginPath();ctx.arc(G.x,G.y,G.r,0,7);ctx.fill();
+  ctx.strokeStyle='rgba(255,255,255,.25)';ctx.lineWidth=2;ctx.beginPath();ctx.arc(St.x,St.y,r*1.6,0,7);ctx.stroke();
+  ctx.fillStyle='#ffd23f';walls.forEach(w=>ctx.fillRect(w.x,w.y,w.w,w.h));
+  ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(b.x,b.y,r,0,7);ctx.fill();
+  ctx.fillStyle='rgba(0,0,0,.25)';ctx.beginPath();ctx.arc(b.x+r*.3,b.y+r*.3,r*.55,0,7);ctx.fill()};
+ const step=now=>{
+  const dt=Math.min(.04,(now-last)/1000);last=now;const el2=(now-start)/1000;
+  if(flash>0)flash-=dt;
+  const vmax=U*.7,k=Math.min(1,dt*9);
+  b.vx+=(jx*vmax-b.vx)*k;b.vy+=(jy*vmax-b.vy)*k;
+  b.x+=b.vx*dt;b.y+=b.vy*dt;
+  b.x=Math.max(r,Math.min(W-r,b.x));b.y=Math.max(r,Math.min(H-r,b.y));
+  if(walls.some(hit)){b={x:St.x,y:St.y,vx:0,vy:0};flash=.25;SFX.bad()}
+  draw();t.textContent='Tid: '+el2.toFixed(1)+' s';
+  if((b.x-G.x)**2+(b.y-G.y)**2<G.r*G.r){cleanup();cleanup=null;done(el2);return}
+  if(el2>=30){cleanup();cleanup=null;done(30);return}
+  raf=requestAnimationFrame(step)};
+ raf=requestAnimationFrame(step);
+}},
+{id:'farg',name:'Färgfällan',desc:'Ett färgord visas i fel färg. Tryck på FÄRGEN som ordet är skrivet i, inte på det som står. 6 ord, varje fel ger +2 s.',low:true,base:9,fmt:v=>v.toFixed(1)+' s',goal:t=>'Under '+t.toFixed(1).replace('.',',')+' s',
+play(el,done){
+ const C=[['RÖD','#ff4040'],['GRÖN','#22d47a'],['BLÅ','#4d8dff'],['GUL','#ffd23f']];
+ el.innerHTML='<div class="pad idle" id="pd" style="justify-content:space-between"><p class="mid" id="t" style="margin:0">1 / 6</p><div class="big" id="w" style="font-size:clamp(40px,13vw,60px)"></div><div class="cols">'+C.map((c,i)=>'<button data-i="'+i+'">'+c[0]+'</button>').join('')+'</div></div>';
+ const w=el.querySelector('#w'),t=el.querySelector('#t');
+ let n=0,pen=0,ink=0;const start=performance.now();
+ const next=()=>{const word=Math.floor(Math.random()*4);do{ink=Math.floor(Math.random()*4)}while(ink===word);w.textContent=C[word][0];w.style.color=C[ink][1];t.textContent=(n+1)+' / 6'+(pen?'  (+'+pen+' s)':'')};
+ next();
+ el.querySelectorAll('.cols button').forEach(b=>b.addEventListener('click',()=>{
+  if(n>=6)return;
+  if(+b.dataset.i===ink)SFX.tap();else{pen+=2;SFX.bad()}
+  n++;if(n>=6){done((performance.now()-start)/1000+pen)}else next()}));
+}},
+{id:'minne',name:'Minnet',desc:'Nio rutor blinkar i en ordning. Upprepa ordningen. Sekvensen blir en ruta längre varje gång du klarar den.',low:false,base:5,fmt:v=>v+' i rad',goal:t=>'Minst '+t+' i rad',
+play(el,done){
+ const cols=['#ff4040','#22d47a','#4d8dff','#ffd23f','#ff8a1f','#b06bff','#24d3d3','#ff5fb0','#ffffff'];
+ el.innerHTML='<div class="pad idle" id="pd"><p class="mid" id="t" style="margin:0 0 14px">Titta noga…</p><div class="simon s9">'+cols.map((c,i)=>'<div data-i="'+i+'" style="background:'+c+'"></div>').join('')+'</div></div>';
+ const pads=[...el.querySelectorAll('.simon div')],t=el.querySelector('#t');
+ let seq=[],pos=0,input=false,over=false;
+ const R=()=>Math.floor(Math.random()*9);
+ const flash=(i,ms=300)=>{pads[i].classList.add('lit');SFX.pad(i);later(()=>pads[i].classList.remove('lit'),ms)};
+ const show=()=>{input=false;pos=0;t.textContent='Titta noga… ('+seq.length+')';
+  seq.forEach((s,k)=>later(()=>flash(s),600+k*440));
+  later(()=>{input=true;t.textContent='Din tur!'},600+seq.length*440)};
+ const grow=()=>{seq.push(R());show()};
+ seq=[R(),R()];grow();
+ pads.forEach(p=>p.addEventListener('pointerdown',()=>{
+  if(!input||over)return;const i=+p.dataset.i;flash(i,160);
+  if(i!==seq[pos]){over=true;SFX.bad();t.textContent='Fel!';later(()=>done(seq.length-1),700);return}
+  pos++;if(pos===seq.length){input=false;if(seq.length>=14){over=true;later(()=>done(14),500)}else{t.textContent='Rätt!';later(grow,500)}}}));
+}},
+{id:'prick',name:'Pricken',desc:'Tryck på 10 prickar så fort du kan. Trycker du bredvid får du +0,5 s.',low:true,base:7,fmt:v=>v.toFixed(1)+' s',goal:t=>'Under '+t.toFixed(1).replace('.',',')+' s',
+play(el,done){
+ el.innerHTML='<div class="pad idle" id="pd"><p class="mid" id="t" style="position:absolute;top:12px;margin:0">Tryck på pricken!</p></div>';
+ const pd=el.querySelector('#pd'),t=el.querySelector('#t');
+ let n=0,pen=0,start=0,over=false;const dot=document.createElement('div');dot.className='dot';pd.appendChild(dot);
+ const place=()=>{dot.style.left=rnd(14,86)+'%';dot.style.top=rnd(22,88)+'%'};place();
+ pd.addEventListener('pointerdown',e=>{
+  if(over)return;
+  if(e.target===dot){if(!start)start=performance.now();n++;SFX.tap();t.textContent=n+' / 10';
+   if(n>=10){over=true;dot.remove();done((performance.now()-start)/1000+pen)}else place()}
+  else if(start){pen+=.5;SFX.bad()}});
+}},
+{id:'tumme',name:'Tummen',desc:'Håll fingret inne i ringen medan den rör sig, i 8 sekunder. Tiden startar när du sätter fingret i ringen.',low:false,base:60,fmt:v=>Math.round(v)+' % i ringen',goal:t=>'Minst '+t+' %',
+play(el,done){
+ el.innerHTML='<div class="pad idle" id="pd"><p class="mid" id="t" style="position:absolute;top:12px;margin:0">Sätt fingret i ringen</p><div class="ring" id="rg"></div></div>';
+ const pd=el.querySelector('#pd'),rg=el.querySelector('#rg'),t=el.querySelector('#t');
+ let start=0,raf=0,inT=0,last=0,fx=-1,fy=-1,down=false,over=false;
+ const a=rnd(0,6),b2=rnd(0,6);
+ const posAt=s=>{const q=s+.35*Math.sin(s*1.7);return{x:50+36*Math.sin(q*2.6+a)*Math.cos(q*.9),y:52+34*Math.sin(q*2.1+b2)*Math.cos(q*.55+1)}};
+ rg.style.left='50%';rg.style.top='52%';
+ const upd=e=>{const r=pd.getBoundingClientRect();fx=e.clientX-r.left;fy=e.clientY-r.top};
+ pd.addEventListener('pointerdown',e=>{down=true;upd(e);try{pd.setPointerCapture(e.pointerId)}catch(_){}
+  if(!start){start=performance.now();last=start;SFX.go();raf=requestAnimationFrame(loop)}});
+ pd.addEventListener('pointermove',upd);
+ const up=()=>{down=false};pd.addEventListener('pointerup',up);pd.addEventListener('pointercancel',up);
+ cleanup=()=>cancelAnimationFrame(raf);
+ const loop=now=>{
+  const s=(now-start)/1000,dt=(now-last)/1000;last=now;
+  const p=s<.6?{x:50,y:52}:posAt(s-.6);
+  rg.style.left=p.x+'%';rg.style.top=p.y+'%';
+  const r=pd.getBoundingClientRect(),cx=p.x/100*r.width,cy=p.y/100*r.height;
+  const inside=down&&(fx-cx)**2+(fy-cy)**2<62*62;
+  rg.classList.toggle('in',inside);if(inside)inT+=dt;
+  t.textContent=Math.max(0,8-s).toFixed(1)+' s kvar';
+  if(s>=8){if(!over){over=true;done(inT/8*100)}return}
+  raf=requestAnimationFrame(loop)};
+}}
+];
+
+
+/* ---------- KORT ---------- */
+const CARDS=[
+ ...['somnat på en fest','skickat ett sms till fel person','gråtit till en film','ätit något som legat på golvet','fejkat att jag var sjuk för att slippa något','kollat igenom ett ex sociala medier','sjungit karaoke helt nykter','glömt en nära väns födelsedag','spelat tv-spel en hel natt','ljugit om att jag läst en bok','fått en parkeringsbot','missat ett flyg eller tåg','druckit ur någon annans glas av misstag'].map(s=>({k:'Jag har aldrig',t:'…'+s+'.',how:'Alla som HAR gjort det dricker',n:2,sel:'many'})),
+ ...['bli miljonär','somna först i kväll','gifta sig först','flytta utomlands','ringa sitt ex i kväll','bli känd','tappa telefonen i kväll','komma för sent till sitt eget bröllop','överleva en zombieapokalyps','äta upp någon annans mat ur kylen','vinna en dansbattle'].map(s=>({k:'Mest troligt',t:'Vem är mest trolig att '+s+'?',how:'Räkna till tre och peka. Den med flest pekningar dricker',n:3,sel:'one'})),
+ ...['Bilmärken','Allsvenska fotbollslag','Ölsorter','Länder i Afrika','Svenska artister','Saker i ett kök','Städer i Sverige','Glassorter','Klädmärken','Sporter','Godissorter'].map(s=>({k:'Kategori',t:s,how:'{P} börjar, sedan medsols. Den som tvekar eller upprepar dricker',n:3,sel:'one'})),
+ ...['Ingen får säga ”ja”. Den som gör det dricker 1.','Ingen får peka med fingret. Den som gör det dricker 1.','Alla måste skåla innan de dricker. Glömmer du: 1 extra.','{P} är frågemästare. Den som svarar på en fråga från {P} dricker 1.','{P} hittar på en egen regel som gäller resten av spelet.','Ingen får säga någons namn. Den som gör det dricker 1.'].map(s=>({k:'Ny regel',t:s,how:'Gäller tills spelet är slut',n:0,sel:'none'})),
+ ...['Alla som har på sig något svart','Alla som har en iPhone','Alla som har ett syskon','Alla som jobbat den här veckan','Alla som har varit i Norge i år','Alla som har tatuering','Alla som någon gång tappat en telefon i toaletten'].map(s=>({k:'Alla som…',t:s+' dricker.',how:'Var och en dricker',n:2,sel:'many'})),
+ {k:'Skål!',t:'Alla dricker {N}.',how:'',n:2,sel:'all'},
+ {k:'Vattenfall',t:'{P} börjar dricka, sedan nästa medsols. Ingen får sluta förrän personen före har slutat.',how:'',n:0,sel:'none'},
+ {k:'Tummen',t:'{P} är tummästare. När {P} lägger tummen på bordet ska alla göra likadant. Den sista dricker.',how:'Gäller tills någon annan blir tummästare',n:0,sel:'none'}
+];
+
+const TRIVIA=[
+ ['Vilket år undertecknades Westfaliska freden?','1648',['1618','1658','1697']],
+ ['Vilket år föll Konstantinopel för osmanerna?','1453',['1204','1492','1529']],
+ ['Vem var romersk kejsare när Vesuvius fick utbrott år 79?','Titus',['Nero','Vespasianus','Domitianus']],
+ ['Genom vilken fred 1809 förlorade Sverige Finland?','Freden i Fredrikshamn',['Freden i Nystad','Freden i Kiel','Freden i Åbo']],
+ ['Hur många år varade hundraårskriget?','116',['100','99','131']],
+ ['Vilken farao lät bygga den största pyramiden i Giza?','Cheops (Khufu)',['Chefren','Mykerinos','Djoser']],
+ ['Vem enade Kina och blev landets förste kejsare 221 f.Kr.?','Qin Shi Huang',['Han Wudi','Kublai khan','Liu Bang']],
+ ['Vilket år landsteg Gustav II Adolf i Tyskland?','1630',['1618','1626','1632']],
+ ['Vilken svensk kung avsattes genom en statskupp 1809?','Gustav IV Adolf',['Gustav III','Karl XIII','Adolf Fredrik']],
+ ['Vilket år dog Gustav III efter skottet på maskeradbalen?','1792',['1771','1789','1809']],
+ ['Vilket imperium styrdes från staden Cuzco?','Inkariket',['Aztekriket','Mayariket','Olmekerna']],
+ ['Vem var USA:s president vid Louisianaköpet 1803?','Thomas Jefferson',['John Adams','James Madison','George Washington']],
+ ['Vilket år röstade kvinnor för första gången i ett svenskt riksdagsval?','1921',['1909','1919','1932']],
+ ['Vilken svensk regent abdikerade 1654?','Drottning Kristina',['Ulrika Eleonora','Karl X Gustav','Fredrik I']],
+ ['Vilket år inträffade Stockholms blodbad?','1520',['1497','1523','1611']],
+ ['Vilken dansk kung förlorade Skåne till Sverige i freden i Roskilde 1658?','Fredrik III',['Kristian IV','Kristian II','Kristian V']],
+ ['Hur länge regerade drottning Victoria av Storbritannien?','63 år',['45 år','51 år','70 år']],
+ ['Vilket år antogs lagen som avskaffade slaveriet i större delen av Brittiska imperiet?','1833',['1807','1789','1865']],
+ ['Vilken civilisation byggde staden Mohenjo-daro?','Induskulturen',['Sumererna','Hettiterna','Fenicierna']],
+ ['Vilket slag år 1066 avgjorde normandernas erövring av England?','Slaget vid Hastings',['Slaget vid Stamford Bridge','Slaget vid Agincourt','Slaget vid Bosworth']],
+ ['Från vilket land köpte USA Alaska 1867?','Ryssland',['Storbritannien','Spanien','Frankrike']],
+ ['Vilken fransk marskalk valdes till svensk tronföljare 1810?','Jean Baptiste Bernadotte',['Joachim Murat','Michel Ney','Louis Nicolas Davout']],
+ ['Vilket år upplöstes unionen mellan Sverige och Norge?','1905',['1814','1890','1917']],
+ ['I vilken stad mördades ärkehertig Franz Ferdinand 1914?','Sarajevo',['Belgrad','Wien','Budapest']],
+ ['Vilket år kröntes Karl den store till kejsare?','800',['768','814','843']],
+ ['Under vilken kinesisk dynasti byggdes större delen av den mur som står i dag?','Mingdynastin',['Qindynastin','Handynastin','Tangdynastin']],
+ ['Vilket år genomfördes den sista avrättningen i Sverige?','1910',['1876','1890','1921']],
+ ['Vem ledde Karthagos armé över Alperna år 218 f.Kr.?','Hannibal',['Hasdrubal','Hamilkar','Scipio']],
+ ['Vilket år förklarade sig Finland självständigt?','1917',['1809','1905','1918']],
+ ['Vilket år grundades Uppsala universitet?','1477',['1520','1595','1666']],
+ ['Vilken svensk kung stupade i slaget vid Lützen 1632?','Gustav II Adolf',['Karl X Gustav','Erik XIV','Karl XII']],
+ ['Vilket år sjönk regalskeppet Vasa?','1628',['1611','1645','1676']],
+ ['Vilken drottning låg bakom Kalmarunionen 1397?','Margareta',['Kristina','Filippa','Ingrid']],
+ ['Vilket år mördades Julius Caesar?','44 f.Kr.',['49 f.Kr.','31 f.Kr.','27 f.Kr.']],
+ ['Vad hette Aztekrikets huvudstad?','Tenochtitlán',['Teotihuacán','Cuzco','Chichén Itzá']],
+ ['Vilket år nådde digerdöden Sverige?','1350',['1250','1300','1400']],
+];
+
+/* ---------- DATABAS (Firebase eller lokalt testläge) ---------- */
+const clean=o=>o===undefined?null:JSON.parse(JSON.stringify(o));
+function makeFirebase(cfg){
+ firebase.initializeApp(cfg);const d=firebase.database();
+ return{local:false,
+  sub(p,cb){const r=d.ref(p),h=s=>cb(s.val());r.on('value',h);return()=>r.off('value',h)},
+  get:p=>d.ref(p).get().then(s=>s.val()),
+  set:(p,v)=>d.ref(p).set(clean(v)),
+  update:(p,v)=>d.ref(p).update(clean(v)),
+  onDis:(p,v)=>d.ref(p).onDisconnect().set(v)};
+}
+function makeLocal(){
+ let tree={};const subs=[];let bc=null;
+ try{bc=new BroadcastChannel('booze-jinda-test')}catch(e){}
+ const getAt=p=>p.split('/').reduce((o,k)=>o==null?undefined:o[k],tree);
+ const setAt=(p,v)=>{const ks=p.split('/');let o=tree;for(let i=0;i<ks.length-1;i++){if(typeof o[ks[i]]!=='object'||o[ks[i]]===null)o[ks[i]]={};o=o[ks[i]]}
+  if(v===null||v===undefined)delete o[ks[ks.length-1]];else o[ks[ks.length-1]]=clean(v)};
+ const fire=()=>setTimeout(()=>subs.forEach(s=>s.cb(clean(getAt(s.p))??null)),0);
+ const apply=m=>{if(m.op==='set')setAt(m.p,m.v);else if(m.op==='update')Object.keys(m.v).forEach(k=>setAt(m.p+'/'+k,m.v[k]))};
+ const send=m=>{if(bc)bc.postMessage(m)};
+ if(bc)bc.onmessage=e=>{const m=e.data;
+  if(m.op==='hello'){if(Object.keys(tree).length)send({op:'tree',tree})}
+  else if(m.op==='tree'){if(!Object.keys(tree).length){tree=m.tree;fire()}}
+  else{apply(m);fire()}};
+ send({op:'hello'});
+ const w=m=>{apply(m);fire();send(m);return Promise.resolve()};
+ const dis=[];addEventListener('pagehide',()=>dis.forEach(([p,v])=>w({op:'set',p,v})));
+ return{local:true,
+  sub(p,cb){const s={p,cb};subs.push(s);setTimeout(()=>cb(clean(getAt(p))??null),0);return()=>subs.splice(subs.indexOf(s),1)},
+  get:p=>new Promise(r=>setTimeout(()=>r(clean(getAt(p))??null),250)),
+  set:(p,v)=>w({op:'set',p,v:clean(v)}),
+  update:(p,v)=>w({op:'update',p,v:clean(v)}),
+  onDis:(p,v)=>{dis.push([p,v])}};
+}
+
+/* ---------- TILLSTÅND ---------- */
+const sget=(k)=>{try{return sessionStorage.getItem(k)}catch(e){return null}};
+const sset=(k,v)=>{try{sessionStorage.setItem(k,v)}catch(e){}};
+let me=sget('bj-id');if(!me){me=Math.random().toString(36).slice(2,10);sset('bj-id',me)}
+let DB=null,code=null,room=null,isHost=false,unsub=null,curKey=null,screen=null,advanced={},hostIv=null;
+const LOCALP=Object.assign({sound:true,vib:true},load('bj-local',{}));
+const DEF={diff:'svar',pen:'hard',rounds:30,mix:'balans',off:[]};
+let S=Object.assign({},DEF,LOCALP);
+const ROOT=()=>'rooms/'+code;
+const U=o=>DB.update(ROOT(),o);
+const ST=()=>(room&&room.state)||{phase:'lobby'};
+const plist=()=>Object.entries((room&&room.players)||{}).map(([id,p])=>Object.assign({id},p)).sort((a,b)=>(a.joined||0)-(b.joined||0));
+const online=()=>plist().filter(p=>p.on!==false);
+const pname=id=>{const p=(room&&room.players||{})[id];return p?p.name:'?'};
+const sipsOf=id=>((room&&room.players||{})[id]||{}).sips||0;
+const gameById=id=>GAMES.find(g=>g.id===id)||GAMES[0];
+const resOf=()=>((room&&room.res)||{})[ST().round]||{};
+const asArr=a=>Array.isArray(a)?a:a?Object.values(a):[];
+
+/* ---------- RUND-LOGIK (körs av värden) ---------- */
+function spinState(r){
+ const used=(room&&room.used)||{};
+ const kind=drawKind(),on=online(),tgt=pick(on);
+ const st={phase:'spin',round:r,kind,target:tgt.id,t:Date.now(),v:Date.now()};
+ const upd={};
+ if(kind==='solo'||kind==='alla'){const ag=activeGames();let g;do{g=pick(ag)}while(ag.length>1&&g.id===used.g);st.game=g.id;upd['used/g']=g.id}
+ if(kind==='kort'){const uc=asArr(used.c);let i;do{i=Math.floor(Math.random()*CARDS.length)}while(uc.includes(i));st.card=i;upd['used/c']=uc.concat(i).slice(-14)}
+ if(kind==='trivia'){const ut=asArr(used.t);let i;do{i=Math.floor(Math.random()*TRIVIA.length)}while(ut.includes(i));st.triv=i;st.order=[0,1,2,3].sort(()=>Math.random()-.5);upd['used/t']=ut.concat(i).slice(-24)}
+ st.label=kind==='trivia'?'TRIVIA':kind==='kort'?'KORT':kind==='alla'?'ALLA':tgt.name;
+ upd.state=st;return upd;
+}
+function nextUpd(){
+ const r=(ST().round||0)+1;
+ if(S.rounds&&r>S.rounds)return{state:{phase:'final',round:r-1,v:Date.now()}};
+ const jd=(room&&room.jdone)||{};
+ if((r===11||r===21)&&!jd[r])return{state:{phase:'jinda',round:r,m:r>20?4:2,v:Date.now()},['jdone/'+r]:true};
+ return spinState(r);
+}
+const once=k=>{if(advanced[k])return false;advanced[k]=1;return true};
+function hostTick(){
+ if(!room)return;
+ const on=online();
+ /* värdbyte om värden försvunnit */
+ const host=(room.players||{})[room.host];
+ if((!host||host.on===false)&&on.length&&on[0].id===me&&room.host!==me){U({host:me});return}
+ if(!isHost)return;
+ const st=ST(),key=st.phase+st.round+':'+st.v;
+ if(st.phase==='spin'&&Date.now()-st.t>4300&&once('spin'+key)){
+  const s=Object.assign({},st,{v:Date.now()});
+  if(st.kind==='solo'||st.kind==='alla'){s.phase='play';s.parts=st.kind==='alla'?on.map(p=>p.id):[st.target]}
+  else s.phase=st.kind==='kort'?'card':'triv';
+  U({state:s});
+ }
+ if(st.phase==='play'){
+  const res=resOf(),parts=asArr(st.parts);
+  const missing=parts.filter(id=>res[id]==null&&((room.players||{})[id]||{}).on!==false&&(room.players||{})[id]);
+  if(!missing.length&&once('play'+key))finishPlay();
+ }
+ if(st.phase==='triv'){const a=resOf()[st.target];if(a!=null&&once('triv'+key))finishTriv(a)}
+}
+function finishPlay(skip){
+ if(!once('fp'+ST().round))return;
+ const st=ST(),g=gameById(st.game),res=resOf(),pen=pm(),upd={};
+ const parts=asArr(st.parts).filter(id=>(room.players||{})[id]);
+ const worst=g.low?1e9:-1;
+ const rows=parts.map(id=>({id,v:res[id]==null?worst:res[id],skip:res[id]==null}));
+ let out;
+ if(st.kind==='solo'){
+  const r=rows[0]||{id:st.target,v:worst,skip:true},ok=!r.skip&&passes(g,r.v);
+  if(!ok)upd['players/'+r.id+'/sips']=sipsOf(r.id)+pen.fail;
+  out={type:'solo',id:r.id,txt:r.skip?'Inget resultat':g.fmt(r.v),ok,n:ok?pen.give:pen.fail,goal:g.goal(target(g))};
+ }else{
+  rows.sort((a,b)=>g.low?a.v-b.v:b.v-a.v);
+  const wv=rows.length?rows[rows.length-1].v:0;
+  rows.forEach(r=>{r.lose=r.v===wv;r.txt=r.skip?'Inget resultat':g.fmt(r.v);if(r.lose)upd['players/'+r.id+'/sips']=sipsOf(r.id)+pen.all});
+  out={type:'alla',rows:rows.map(r=>({id:r.id,txt:r.txt,lose:r.lose})),n:pen.all};
+ }
+ upd.state=Object.assign({},st,{phase:'result',out,v:Date.now()});
+ U(upd);
+}
+function finishTriv(a){
+ if(!once('ft'+ST().round))return;
+ const st=ST(),q=TRIVIA[st.triv],opts=[q[1]].concat(q[2]),order=asArr(st.order);
+ const chosen=opts[order[a]],ok=chosen===q[1];
+ const bad=K(4*PEN[S.pen].card),good=K(2),upd={};
+ if(!ok)upd['players/'+st.target+'/sips']=sipsOf(st.target)+bad;
+ upd.state=Object.assign({},st,{phase:'result',out:{type:'triv',id:st.target,ok,chosen,n:ok?good:bad},v:Date.now()});
+ U(upd);
+}
+function finishCard(){
+ if(!once('fc'+ST().round))return;
+ const st=ST(),c=CARDS[st.card],n=K(c.n*PEN[S.pen].card),upd=nextUpd();
+ const who=c.sel==='all'?online().map(p=>p.id):asArr(st.sel);
+ if(n)who.forEach(id=>{if((room.players||{})[id])upd['players/'+id+'/sips']=sipsOf(id)+n});
+ U(upd);
+}
+function startGame(){
+ advanced={};
+ const upd={res:null,jdone:null};
+ plist().forEach(p=>upd['players/'+p.id+'/sips']=0);
+ room.state={phase:'lobby',round:0};room.jdone=null;room.used=null;
+ const s=spinState(1),used={};
+ Object.keys(s).forEach(k=>{if(k.startsWith('used/'))used[k.slice(5)]=s[k];else upd[k]=s[k]});
+ upd.used=used;
+ U(upd);
+}
+
+/* ---------- RENDERING ---------- */
+function onRoom(r){
+ if(!r){room=null;leaveLocal('Rummet finns inte längre.');return}
+ room=r;isHost=r.host===me;
+ S=Object.assign({},DEF,r.settings||{},LOCALP);S.off=asArr(S.off);
+ round=ST().round||0;
+ if(!(r.players||{})[me]){leaveLocal('Du har tagits bort från rummet.');return}
+ const st=ST(),key=st.phase+':'+(st.round||0)+':'+(st.phase==='final'||st.phase==='lobby'?st.v||0:'');
+ if(key!==curKey){clearAll();curKey=key;screen=(SCREENS[st.phase]||scLobby)()}
+ else if(screen&&screen.update)screen.update();
+ hostTick();
+}
+const youLine=(lost,n)=>`<div class="you ${lost?'bad':'ok'}">${lost?'Du dricker '+n:'Du klarade dig'}</div>`;
+const hostOnly=(btn,wait='Väntar på värden…')=>isHost?btn:`<p class="note" style="font-size:15px">${wait}</p>`;
+const chipsMP=()=>'<div class="score" id="sc">'+plist().map(p=>`<span class="${p.on===false?'off':''}${p.id===me?' me':''}">${esc(p.name)}: ${p.sips||0} 🍺</span>`).join('')+'</div>';
+const refreshChips=()=>{const e=app.querySelector('#sc');if(e)e.outerHTML=chipsMP()};
+
+function scStart(msg){
+ clearAll();curKey=null;screen=null;
+ const hc=(location.hash||'').replace('#','').toUpperCase().slice(0,4);
+ app.innerHTML=`<h1>Booze Jinda</h1><p class="sub">Alla spelar på sin egen telefon. En skapar rummet, resten går med.</p>
+ ${msg?`<p class="you bad" style="font-size:15px">${esc(msg)}</p>`:''}
+ ${DB.local?'<p class="note" style="margin:0 0 12px">Testläge: ingen Firebase-konfiguration är inlagd. Det fungerar bara mellan flikar i samma webbläsare.</p>':''}
+ <label class="lbl" for="nm">Ditt namn</label><input id="nm" maxlength="14" placeholder="Namn" autocomplete="off" value="${esc(load('bj-name',''))}">
+ <div class="coaster" style="margin-top:18px"><h2>Gå med i ett rum</h2><input id="cd" maxlength="4" placeholder="Rumskod" autocomplete="off" style="text-transform:uppercase;text-align:center;font-size:22px;letter-spacing:.2em" value="${esc(hc)}"><button id="jn">Gå med</button></div>
+ <button class="y" id="cr">Skapa nytt rum</button>
+ <p class="note" id="er"></p><div class="grow"></div>
+ <p class="note">Förloraren tar klunkar. Det går lika bra med vatten eller läsk. Drick med måtta.</p>`;
+ const nm=app.querySelector('#nm'),er=app.querySelector('#er');
+ const nameOk=()=>{const v=nm.value.trim();if(!v){er.textContent='Skriv ditt namn först.';nm.focus();return null}store('bj-name',v);askMotion();return v};
+ app.querySelector('#cr').addEventListener('click',async()=>{const n=nameOk();if(!n)return;er.textContent='Skapar rum…';
+  let c,tries=0;do{c=Array.from({length:4},()=>'ABCDEFGHJKLMNPQRSTUVWXYZ'[Math.floor(Math.random()*24)]).join('')}while(++tries<5&&await DB.get('rooms/'+c));
+  await DB.set('rooms/'+c,{host:me,created:Date.now(),settings:{diff:'svar',pen:'hard',rounds:30,mix:'balans',off:[]},players:{[me]:{name:n,sips:0,joined:Date.now(),on:true}},state:{phase:'lobby',round:0,v:Date.now()}});
+  connect(c)});
+ app.querySelector('#jn').addEventListener('click',async()=>{const n=nameOk();if(!n)return;const c=app.querySelector('#cd').value.trim().toUpperCase();
+  if(c.length!==4){er.textContent='Rumskoden har 4 bokstäver.';return}er.textContent='Ansluter…';
+  const r=await DB.get('rooms/'+c);if(!r){er.textContent='Hittade inget rum med koden '+c+'.';return}
+  const ex=(r.players||{})[me]||{};
+  await DB.update('rooms/'+c+'/players/'+me,{name:n,sips:ex.sips||0,joined:ex.joined||Date.now(),on:true});
+  connect(c)});
+}
+function askMotion(){try{if(window.DeviceOrientationEvent&&typeof DeviceOrientationEvent.requestPermission==='function')DeviceOrientationEvent.requestPermission().catch(()=>{})}catch(e){}}
+function connect(c){
+ code=c;try{history.replaceState(null,'','#'+c)}catch(e){location.hash=c}
+ DB.onDis(ROOT()+'/players/'+me+'/on',false);
+ DB.update(ROOT()+'/players/'+me,{on:true});
+ if(unsub)unsub();unsub=DB.sub(ROOT(),onRoom);
+ clearInterval(hostIv);hostIv=setInterval(hostTick,1000);
+}
+function leaveLocal(msg){if(unsub)unsub();unsub=null;clearInterval(hostIv);room=null;code=null;try{history.replaceState(null,'',location.pathname)}catch(e){}scStart(msg)}
+function leave(){
+ const on=online().filter(p=>p.id!==me),upd={['players/'+me+'/on']:false};
+ if(isHost&&on.length)upd.host=on[0].id;
+ U(upd);leaveLocal();
+}
+
+function settingsHTML(){
+ const seg=(key,opts)=>'<div class="seg" data-k="'+key+'">'+opts.map(([v,l])=>`<button data-v="${v}" class="${String(S[key])===String(v)?'on':''}">${l}</button>`).join('')+'</div>';
+ return `<details class="set"><summary>Inställningar (värden)</summary>
+ <h3>Svårighet</h3>${seg('diff',[['latt','Lätt'],['normal','Normal'],['svar','Svår']])}
+ <h3>Straff</h3>${seg('pen',[['mild','Mild'],['normal','Normal'],['hard','Hård']])}
+ <h3>Antal rundor</h3>${seg('rounds',[[10,'10'],[20,'20'],[30,'30'],[0,'Oändligt']])}
+ <h3>Fördelning per runda</h3>${seg('mix',[['spel','Mest minispel'],['balans','Balanserad'],['prat','Mest trivia & kort']])}
+ <h3>Minispel (tryck för att välja bort)</h3><div class="seg" id="gm">${GAMES.map(g=>`<button data-g="${g.id}" class="${S.off.includes(g.id)?'':'on'}">${g.name}</button>`).join('')}</div></details>`;
+}
+function summaryTxt(){const w=MIX[S.mix]||MIX.balans,p=PEN[S.pen];
+ return `${({latt:'Lätt',normal:'Normal',svar:'Svår'})[S.diff]} · ${S.rounds||'Oändligt antal'} rundor · straff från ${p.fail} klunkar · trivia ${w.trivia} %, kort ${w.kort} %, minispel ${w.solo+w.alla} %`}
+function localToggles(){return `<div class="seg" id="lt" style="margin-top:12px"><button data-l="sound" class="${S.sound?'on':''}">Ljud</button><button data-l="vib" class="${S.vib?'on':''}">Vibration</button></div>`}
+function bindLocal(){app.querySelectorAll('#lt button').forEach(b=>b.addEventListener('click',()=>{const k=b.dataset.l;LOCALP[k]=!LOCALP[k];S[k]=LOCALP[k];store('bj-local',LOCALP);b.classList.toggle('on',LOCALP[k])}))}
+
+function scLobby(){
+ const url=location.origin+location.pathname+'#'+code;
+ app.innerHTML=`<h1>Booze Jinda</h1>
+ <div class="coaster w"><p style="margin:0">Rumskod</p><div class="big code">${esc(code)}</div><div id="qr" class="qr"></div><p class="note" style="margin-top:8px;overflow-wrap:anywhere">${esc(url)}</p><button class="ghost" id="cp" style="margin-top:4px">Kopiera länk</button></div>
+ <h3>Spelare (<span id="pc">0</span>)</h3><ul class="pl" id="pl"></ul>
+ <p class="note" style="text-align:left" id="sm"></p>
+ ${isHost?settingsHTML():''}
+ ${localToggles()}
+ <div class="grow" style="min-height:12px"></div>
+ ${hostOnly('<button class="y" id="go">Starta spelet</button>','Väntar på att värden startar spelet…')}
+ <button class="ghost" id="lv">Lämna rummet</button>`;
+ try{if(window.QRCode)new QRCode(app.querySelector('#qr'),{text:url,width:168,height:168,colorDark:'#0c0407',colorLight:'#ffffff'})}catch(e){}
+ app.querySelector('#cp').addEventListener('click',()=>{try{navigator.clipboard.writeText(url).then(()=>app.querySelector('#cp').textContent='Kopierad!').catch(()=>{})}catch(e){}});
+ app.querySelector('#lv').addEventListener('click',leave);bindLocal();
+ if(isHost){
+  app.querySelectorAll('.seg[data-k]').forEach(sg=>sg.querySelectorAll('button').forEach(b=>b.addEventListener('click',()=>{
+   const k=sg.dataset.k;let v=b.dataset.v;if(k==='rounds')v=+v;U({['settings/'+k]:v})})));
+  app.querySelectorAll('#gm button').forEach(b=>b.addEventListener('click',()=>{const id=b.dataset.g;let off=S.off.slice();
+   if(off.includes(id))off=off.filter(x=>x!==id);else if(off.length<GAMES.length-1)off.push(id);U({'settings/off':off})}));
+  app.querySelector('#go').addEventListener('click',()=>{if(online().length<2)return;startGame()});
+ }
+ const update=()=>{
+  const ps=plist();app.querySelector('#pc').textContent=online().length;
+  app.querySelector('#pl').innerHTML=ps.map(p=>`<li class="${p.on===false?'off':''}"><span>${esc(p.name)}${p.id===room.host?' 👑':''}${p.id===me?' (du)':''}${p.on===false?' – borta':''}</span>${isHost&&p.id!==me?`<button data-k="${esc(p.id)}" aria-label="Ta bort ${esc(p.name)}">✕</button>`:''}</li>`).join('');
+  app.querySelectorAll('#pl button').forEach(b=>b.addEventListener('click',()=>U({['players/'+b.dataset.k]:null})));
+  app.querySelector('#sm').textContent=summaryTxt();
+  app.querySelectorAll('.seg[data-k]').forEach(sg=>sg.querySelectorAll('button').forEach(b=>b.classList.toggle('on',String(S[sg.dataset.k])===b.dataset.v)));
+  app.querySelectorAll('#gm button').forEach(b=>b.classList.toggle('on',!S.off.includes(b.dataset.g)));
+  const go=app.querySelector('#go');if(go){go.disabled=online().length<2;go.textContent=online().length<2?'Minst 2 spelare behövs':'Starta spelet'}
+ };
+ update();return{update};
+}
+
+function scSpin(){
+ const st=ST(),opts=plist().map(p=>p.name).concat(['ALLA','KORT','TRIVIA']);
+ app.innerHTML=`${header()}${chipsMP()}<div class="coaster round"><p class="mid" style="margin:0">Snurrar…</p><div class="big spin" id="w">?</div></div><div class="grow"></div>${isHost?'<button class="ghost" id="q">Avsluta spelet</button>':''}`;
+ const q=app.querySelector('#q');if(q)q.addEventListener('click',()=>U({state:{phase:'final',round:st.round,v:Date.now()}}));
+ const w=app.querySelector('#w');let i=Math.floor(Math.random()*opts.length),d=45;
+ const roll=()=>{w.textContent=opts[i++%opts.length];SFX.tick();d*=1.13;
+  if(d<400)later(roll,d);else{w.classList.remove('spin');w.textContent=st.label;SFX.land();if(st.target===me&&st.kind==='solo'||st.kind==='trivia'&&st.target===me)vib([80,50,80,50,200])}};
+ roll();return{update:refreshChips};
+}
+
+function scJinda(){
+ const st=ST(),m=st.m;SFX.jinda();
+ app.innerHTML=`<div class="jinda inl"><div class="jbox"><svg class="crown" viewBox="0 0 100 50" aria-hidden="true"><path d="M6 44 L14 8 L32 28 L50 2 L68 28 L86 8 L94 44 Z" fill="#e9b949" stroke="#0b0306" stroke-width="3" stroke-linejoin="round"/><circle cx="50" cy="30" r="5" fill="#b3122e"/></svg><div class="photo"><img src="jinda${m===2?1:2}.jpg" alt="Booze Jinda ${m===2?'I':'II'}"></div><div class="stamp">×${m}</div></div>
+ <div class="jname">BOOZE JINDA ${m===2?'I':'II'}</div><p class="jtxt">har anlänt! Från och med runda ${st.round} gäller <b>×${m}</b> på alla klunkar.</p>
+ ${hostOnly('<button class="y" id="jok">Kör!</button>')}</div>`;
+ const b=app.querySelector('#jok');if(b)b.addEventListener('click',()=>U(spinState(st.round)));
+ return{};
+}
+
+function scPlay(){
+ const st=ST(),g=gameById(st.game),parts=asArr(st.parts),mine=parts.includes(me),pen=pm(),all=st.kind==='alla';
+ const waitList=()=>{const res=resOf();return '<ul class="wl">'+parts.map(id=>`<li><span>${esc(pname(id))}</span><span>${res[id]!=null?(all?'Klar ✓':esc(g.fmt(res[id]))):'spelar…'}</span></li>`).join('')+'</ul>'};
+ const skipBtn=()=>isHost?'<button class="ghost" id="sk">Gå vidare utan de som inte är klara</button>':'';
+ const bindSkip=()=>{const b=app.querySelector('#sk');if(b)b.addEventListener('click',()=>{if(once('skip'+st.round))finishPlay(true)})};
+ const rule=all?'Alla spelar samtidigt! Sämst dricker '+pen.all+'.':esc(pname(st.target))+' spelar. Missar målet: '+pen.fail+' klunkar.';
+ let local='intro';
+ const showWait=(txt)=>{local='wait';app.innerHTML=`${header()}${chipsMP()}${txt||''}<div class="coaster w"><p class="mid" style="margin:0 0 8px">${esc(g.name)} – ${all?'resultat kommer när alla är klara':'väntar på '+esc(pname(st.target))}</p><div id="wl">${waitList()}</div></div><div class="grow"></div>${skipBtn()}`;bindSkip()};
+ if(!mine){showWait(`<div class="coaster"><p class="mid" style="margin:0">${rule}</p><h2 style="margin-top:8px">${esc(g.name)}</h2><p style="margin:0">${esc(g.desc)}</p></div>`)}
+ else if(resOf()[me]!=null){showWait(`<div class="you ok" style="background:#2a0f18">Ditt resultat: ${esc(g.fmt(resOf()[me]))}</div>`)}
+ else{
+  app.innerHTML=`${header()}${chipsMP()}<div class="coaster"><p class="mid" style="margin:0">${rule}</p><h2 style="margin-top:10px">${esc(g.name)}</h2><p style="margin:0 0 8px">${esc(g.desc)}</p>${all?'':`<p style="margin:0;font-weight:800">Mål: ${esc(g.goal(target(g)))}</p>`}</div>
+  <div class="coaster w"><div class="big">Din tur!</div></div><div class="grow"></div><button class="y" id="go">Jag är redo</button>`;
+  vib([60,40,60]);
+  app.querySelector('#go').addEventListener('click',()=>{
+   local='play';
+   app.innerHTML=`<p class="mid" style="text-align:center;margin:0 0 10px">${esc(g.name)}</p><div id="stage" class="grow" style="display:flex;flex-direction:column"></div>`;
+   g.play(app.querySelector('#stage'),v=>{clearAll();DB.set(ROOT()+'/res/'+st.round+'/'+me,v);showWait(`<div class="you ok" style="background:#2a0f18">Ditt resultat: ${esc(g.fmt(v))}</div>`)});
+  });
+ }
+ return{update(){if(local==='wait'){const e=app.querySelector('#wl');if(e)e.innerHTML=waitList();refreshChips()}}};
+}
+
+function scCard(){
+ const st=ST(),c=CARDS[st.card],n=K(c.n*PEN[S.pen].card);
+ const P=esc(pname(st.target)),fill=s=>esc(s).replaceAll('{P}',P).replaceAll('{N}',n);
+ const pickable=c.sel==='many'||c.sel==='one';
+ app.innerHTML=`${header()}<div class="coaster" style="padding:28px 18px"><p class="mid" style="margin:0 0 6px">${esc(c.k)}</p><div class="big" style="font-size:clamp(24px,7vw,34px)">${fill(c.t)}</div>
+ ${c.how?`<p style="margin:14px 0 0;font-weight:700">${fill(c.how)}${pickable&&n?' '+n+'.':''}</p>`:''}
+ ${pickable?`<p style="margin:10px 0 0;font-size:14px">${isHost?(c.sel==='one'?'Välj vem som dricker:':'Markera vilka som drack:'):'Värden markerar vem som dricker:'}</p><div class="chips" id="ch"></div>`:''}
+ </div><div class="grow"></div>${chipsMP()}${hostOnly('<button class="y" id="ok">Klar – nästa runda</button>')}`;
+ const drawChips=()=>{const el=app.querySelector('#ch');if(!el)return;const sel=asArr(ST().sel);
+  el.innerHTML=online().map(p=>`<button class="chip ${sel.includes(p.id)?'on':''}" data-i="${esc(p.id)}" ${isHost?'':'disabled'}>${esc(p.name)}</button>`).join('');
+  if(isHost)el.querySelectorAll('.chip').forEach(b=>b.addEventListener('click',()=>{let s=asArr(ST().sel);const id=b.dataset.i;
+   if(s.includes(id))s=s.filter(x=>x!==id);else s=c.sel==='one'?[id]:s.concat(id);U({'state/sel':s})}))};
+ drawChips();
+ const ok=app.querySelector('#ok');if(ok)ok.addEventListener('click',()=>{if(once('card'+st.round))finishCard()});
+ return{update(){drawChips();refreshChips()}};
+}
+
+function scTriv(){
+ const st=ST(),q=TRIVIA[st.triv],opts=[q[1]].concat(q[2]),order=asArr(st.order),mine=st.target===me;
+ const bad=K(4*PEN[S.pen].card),good=K(2);
+ app.innerHTML=`${header()}<div class="coaster" style="padding:24px 16px"><p class="mid" style="margin:0 0 4px">Svår trivia – ${mine?'du svarar!':esc(pname(st.target))+' svarar'}</p>
+ <p style="margin:0 0 10px;font-weight:700">Fel svar: drick ${bad}. Rätt svar: dela ut ${good}.</p>
+ <div class="big" style="font-size:clamp(21px,6vw,30px)">${esc(q[0])}</div>
+ <div class="tq">${order.map((o,i)=>`<button data-i="${i}" ${mine?'':'disabled'}>${esc(opts[o])}</button>`).join('')}</div></div>
+ <div class="grow"></div>${chipsMP()}`;
+ if(mine){vib([60,40,60]);app.querySelectorAll('.tq button').forEach(b=>b.addEventListener('click',()=>{if(resOf()[me]!=null)return;DB.set(ROOT()+'/res/'+st.round+'/'+me,+b.dataset.i);app.querySelectorAll('.tq button').forEach(x=>x.disabled=true);b.classList.add('pick')}))}
+ return{update:refreshChips};
+}
+
+function scResult(){
+ const st=ST(),o=st.out||{};let html='',lost=false,n=o.n;
+ if(o.type==='solo'){lost=o.id===me&&!o.ok;
+  html=`<div class="coaster round" style="${o.ok?'background:#1fbf6b':''}"><p class="mid" style="margin:0">${esc(pname(o.id))}: ${esc(o.txt)}</p><div class="big">${o.ok?'Klarat!':'Drick '+o.n}</div><p style="margin:6px 0 0;font-weight:600">${o.ok?esc(pname(o.id))+' delar ut '+o.n:'Mål: '+esc(o.goal)}</p></div>`;
+  if(o.id===me)html+=youLine(!o.ok,o.n).replace('Du klarade dig','Du klarade det – dela ut '+o.n);
+ }else if(o.type==='alla'){const rows=asArr(o.rows),losers=rows.filter(r=>r.lose);lost=losers.some(r=>r.id===me);
+  html=`<div class="coaster"><h2>${esc(gameById(st.game).name)} – resultat</h2><ul class="rank">${rows.map((r,i)=>`<li class="${r.lose?'lose':''}${r.id===me?' meh':''}"><span>${i+1}. ${esc(pname(r.id))}</span><span>${esc(r.txt)}</span></li>`).join('')}</ul></div>
+  <div class="coaster round" style="max-width:240px"><p class="mid" style="margin:0">Drick ${o.n}</p><div class="big">${losers.map(r=>esc(pname(r.id))).join(' & ')}</div></div>`;
+  if(rows.some(r=>r.id===me))html+=youLine(lost,o.n);
+ }else if(o.type==='triv'){const q=TRIVIA[st.triv];lost=o.id===me&&!o.ok;
+  html=`<div class="coaster"><p class="mid" style="margin:0 0 6px">${esc(q[0])}</p><p style="margin:0">${esc(pname(o.id))} svarade <b>${esc(o.chosen)}</b></p><div class="big" style="margin-top:8px">${o.ok?'Rätt!':'Fel!'}</div><p style="margin:6px 0 0;font-weight:700">Rätt svar: ${esc(q[1])}</p><p style="margin:6px 0 0;font-weight:700">${o.ok?esc(pname(o.id))+' delar ut '+o.n:esc(pname(o.id))+' dricker '+o.n}</p></div>`;
+  if(o.id===me)html+=youLine(!o.ok,o.n).replace('Du klarade dig','Rätt – dela ut '+o.n);
+ }
+ if(lost)SFX.lose();else SFX.win();
+ app.innerHTML=header()+html+`<div class="grow"></div>${chipsMP()}${hostOnly('<button class="y" id="nx">'+(S.rounds&&st.round>=S.rounds?'Se slutresultat':'Nästa runda')+'</button>')}`;
+ const nx=app.querySelector('#nx');if(nx)nx.addEventListener('click',()=>{if(once('next'+st.round))U(nextUpd())});
+ return{update:refreshChips};
+}
+
+function scFinal(){
+ const ps=plist().slice().sort((a,b)=>(b.sips||0)-(a.sips||0));SFX.win();
+ app.innerHTML=`<h1>Slut!</h1><p class="sub">${ST().round||0} rundor spelade</p>
+ <div class="coaster round" style="max-width:280px"><p class="mid" style="margin:0">Kvällens törstigaste</p><div class="big">${esc(ps[0]?ps[0].name:'')}</div><p style="margin:4px 0 0;font-weight:700">${ps[0]?ps[0].sips||0:0} klunkar</p></div>
+ <div class="coaster"><ul class="rank">${ps.map((p,i)=>`<li class="${p.id===me?'meh':''}"><span>${i+1}. ${esc(p.name)}</span><span>${p.sips||0} 🍺</span></li>`).join('')}</ul></div>
+ <div class="grow"></div>${hostOnly('<button class="y" id="ag">Spela igen</button><button class="ghost" id="lb">Till lobbyn</button>','Värden kan starta en ny omgång.')}<button class="ghost" id="lv">Lämna rummet</button>`;
+ const ag=app.querySelector('#ag');if(ag)ag.addEventListener('click',startGame);
+ const lb=app.querySelector('#lb');if(lb)lb.addEventListener('click',()=>U({state:{phase:'lobby',round:0,v:Date.now()}}));
+ app.querySelector('#lv').addEventListener('click',leave);
+ return{};
+}
+const SCREENS={lobby:scLobby,spin:scSpin,jinda:scJinda,play:scPlay,card:scCard,triv:scTriv,result:scResult,final:scFinal};
+
+/* ---------- START ---------- */
+const boot=()=>{
+ if(FIREBASE_CONFIG&&window.firebase){try{DB=makeFirebase(FIREBASE_CONFIG)}catch(e){DB=makeLocal()}}else DB=makeLocal();
+ const hc=(location.hash||'').replace('#','').toUpperCase();
+ const saved=load('bj-name','');
+ scStart();
+ /* återanslut automatiskt efter omladdning om vi redan var med i rummet */
+ if(hc.length===4&&saved){DB.get('rooms/'+hc).then(r=>{if(r&&(r.players||{})[me])connect(hc)})}
+};
+if(/[?&]test/.test(location.search))window.__bj={db:()=>DB,root:()=>ROOT(),me:()=>me,room:()=>room};
+boot();
+
+}
+</script>
+</body>
+</html>
