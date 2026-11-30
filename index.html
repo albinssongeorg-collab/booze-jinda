@@ -100,6 +100,7 @@ canvas{display:block;width:100%;border-radius:20px;background:var(--dark);touch-
 details.set{margin-top:10px;background:rgba(255,255,255,.04);border-radius:14px;padding:10px 12px;box-shadow:inset 0 0 0 1px rgba(233,185,73,.25)}
 details.set summary{font-weight:800;cursor:pointer;min-height:32px;display:flex;align-items:center}
 .coaster .chip:disabled{opacity:1}
+.coaster.w .chip{background:rgba(255,255,255,.12);color:#fff}.coaster.w .chip.on{background:var(--card);color:var(--dark)}
 </style>
 </head>
 <body>
@@ -129,7 +130,8 @@ const load=(k,d)=>{try{const v=JSON.parse(localStorage.getItem(k));return v??d}c
 const store=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
 const DIFF={latt:1.3,normal:1,svar:.78};
 const PEN={mild:{fail:1,give:1,all:2,card:.5},normal:{fail:2,give:1,all:3,card:1},hard:{fail:4,give:2,all:5,card:1.5}};
-const MIX={spel:{trivia:15,kort:20,solo:45,alla:20},balans:{trivia:30,kort:25,solo:30,alla:15},prat:{trivia:40,kort:35,solo:20,alla:5}};
+const MIX={spel:{trivia:15,kort:15,solo:20,alla:50},balans:{trivia:30,kort:20,solo:15,alla:35},prat:{trivia:40,kort:30,solo:10,alla:20}};
+const SOLO_IDS=['farg','minne'];
 const drawKind=()=>{const w=MIX[S.mix]||MIX.balans;let r=Math.random()*(w.trivia+w.kort+w.solo+w.alla);for(const k of ['trivia','kort','solo','alla']){if((r-=w[k])<0)return k}return 'solo'};
 const mult=()=>round>20?4:round>10?2:1;
 const K=x=>Math.ceil(x)*mult();
@@ -137,6 +139,7 @@ const clearAll=()=>{timers.forEach(clearTimeout);timers=[];if(cleanup){cleanup()
 const later=(f,ms)=>timers.push(setTimeout(f,ms));
 const pm=()=>{const b=PEN[S.pen];return{fail:K(b.fail),give:K(b.give),all:K(b.all)}};
 const activeGames=()=>{const a=GAMES.filter(g=>!S.off.includes(g.id));return a.length?a:GAMES};
+const poolFor=kind=>{const a=activeGames(),p=a.filter(g=>kind==='solo'?SOLO_IDS.includes(g.id):!SOLO_IDS.includes(g.id));return p.length?p:a};
 const target=g=>g.low?g.base*DIFF[S.diff]:Math.ceil(g.base/DIFF[S.diff]);
 const passes=(g,v)=>g.low?v<target(g):v>=target(g);
 const header=()=>'<div class="top"><span>Runda '+round+(S.rounds?' / '+S.rounds:'')+(mult()>1?' <b class="mb">JINDA '+(mult()===2?'I':'II')+' ×'+mult()+'</b>':'')+'</span><span>'+({latt:'Lätt',normal:'Normal',svar:'Svår'})[S.diff]+'</span></div>';
@@ -203,12 +206,11 @@ play(el,done){
  const cv=el.querySelector('#cv'),ctx=cv.getContext('2d'),t=el.querySelector('#t'),mode=el.querySelector('#mode');
  const W=cv.clientWidth,H=Math.round(Math.max(300,Math.min(W*1.3,innerHeight-230))),dpr=window.devicePixelRatio||1;
  cv.style.height=H+'px';cv.width=W*dpr;cv.height=H*dpr;ctx.scale(dpr,dpr);
- const U=Math.min(W,H/1.3),r=U*.032,th=U*.03;
+ const U=Math.min(W,H/1.3),r=U*.028,th=U*.02;
  /* korridorer: fyra våningar, öppningar växelvis höger/vänster, små pinnar som tvingar sicksack */
  const walls=[
   {x:0,y:H*.25,w:W*.7,h:th},{x:W*.3,y:H*.5,w:W*.7,h:th},{x:0,y:H*.75,w:W*.7,h:th},
-  {x:W*.5,y:H*.25+th,w:th,h:H*.1},{x:W*.42,y:H*.5-H*.1,w:th,h:H*.1},
-  {x:W*.55,y:H*.5+th,w:th,h:H*.1},{x:W*.35,y:H*.75-H*.1,w:th,h:H*.1}];
+  {x:W*.5,y:H*.25+th,w:th,h:H*.085},{x:W*.45,y:H*.75-H*.085,w:th,h:H*.085}];
  const St={x:W*.1,y:H*.12},G={x:W*.12,y:H*.88,r:U*.07};
  let b={x:St.x,y:St.y,vx:0,vy:0},jx=0,jy=0,tilt=false,start=performance.now(),last=start,raf=0,touch=null,flash=0;
  const ori=e=>{if(e.gamma==null)return;if(!tilt){tilt=true;mode.textContent='Lutning aktiv'}jx=Math.max(-1,Math.min(1,e.gamma/25));jy=Math.max(-1,Math.min(1,(e.beta-25)/25))};
@@ -360,6 +362,32 @@ const TRIVIA=[
  ['Vilket år mördades Julius Caesar?','44 f.Kr.',['49 f.Kr.','31 f.Kr.','27 f.Kr.']],
  ['Vad hette Aztekrikets huvudstad?','Tenochtitlán',['Teotihuacán','Cuzco','Chichén Itzá']],
  ['Vilket år nådde digerdöden Sverige?','1350',['1250','1300','1400']],
+ ['Vem upptäckte penicillinet?','Alexander Fleming',['Louis Pasteur','Robert Koch','Joseph Lister'],['Vilket år gjorde han upptäckten?','1928',['1918','1938','1945']]],
+ ['Vilket år landade Apollo 11 på månen?','1969',['1967','1971','1965'],['Vad hette astronauten som stannade kvar i kommandomodulen?','Michael Collins',['Buzz Aldrin','John Glenn','Alan Shepard']]],
+ ['Vem skrev Pippi Långstrump?','Astrid Lindgren',['Selma Lagerlöf','Elsa Beskow','Tove Jansson'],['Vilket år kom den första boken ut?','1945',['1939','1950','1952']]],
+ ['Vilket land vann det första fotbolls-VM 1930?','Uruguay',['Brasilien','Italien','Argentina'],['Vilket land förlorade finalen?','Argentina',['Brasilien','USA','Jugoslavien']]],
+ ['Vem var Sveriges statsminister när Sverige gick med i EU 1995?','Ingvar Carlsson',['Göran Persson','Carl Bildt','Olof Palme'],['Hur stor andel röstade ja i folkomröstningen 1994?','52,3 %',['46,8 %','58,1 %','61,0 %']]],
+ ['Vem uppfann dynamiten?','Alfred Nobel',['Anders Celsius','Carl von Linné','Gustaf de Laval'],['Vilket år delades det första Nobelpriset ut?','1901',['1896','1905','1911']]],
+ ['Vilken planet är störst i solsystemet?','Jupiter',['Saturnus','Neptunus','Uranus'],['Hur många av dess månar upptäckte Galileo 1610?','4',['2','7','12']]],
+ ['Vem skrev Hamlet?','William Shakespeare',['Christopher Marlowe','Charles Dickens','Geoffrey Chaucer'],['I vilket land utspelar sig pjäsen?','Danmark',['England','Norge','Skottland']]],
+ ['Vilket år sjönk Titanic?','1912',['1905','1915','1921'],['Från vilken hamn avgick fartyget på sin första resa?','Southampton',['Liverpool','Belfast','Dover']]],
+ ['Vem målade Mona Lisa?','Leonardo da Vinci',['Michelangelo','Rafael','Botticelli'],['I vilket museum hänger den i dag?','Louvren',['Uffizierna','Prado','Vatikanmuseerna']]],
+ ['Vilken är världens djupaste sjö?','Bajkalsjön',['Tanganyikasjön','Kaspiska havet','Lake Superior']],
+ ['Vilket grundämne har kemiska tecknet W?','Volfram',['Vanadin','Vismut','Xenon']],
+ ['Vilken stad var Japans huvudstad före Tokyo?','Kyoto',['Osaka','Nara','Kamakura']],
+ ['Vem var den första kvinnan att få ett Nobelpris?','Marie Curie',['Bertha von Suttner','Selma Lagerlöf','Irène Joliot-Curie']],
+ ['Vilket år fick Selma Lagerlöf Nobelpriset i litteratur?','1909',['1901','1916','1920']],
+ ['Vilket land har flest tidszoner, territorier inräknade?','Frankrike',['USA','Ryssland','Storbritannien']],
+ ['Vilket år öppnade Öresundsbron?','2000',['1995','1998','2002']],
+ ['Vem komponerade De fyra årstiderna?','Antonio Vivaldi',['Johann Sebastian Bach','Georg Friedrich Händel','Wolfgang Amadeus Mozart']],
+ ['Vilket år gick Sverige över till högertrafik?','1967',['1959','1963','1971']],
+ ['Hur många hjärtan har en bläckfisk?','3',['1','2','4']],
+ ['Vilken är Europas längsta flod?','Volga',['Donau','Rhen','Dnepr']],
+ ['Vilket år grundades IKEA?','1943',['1938','1953','1958']],
+ ['Vilket år hölls den sista ståndsriksdagen i Sverige?','1866',['1809','1842','1921']],
+ ['Vad heter Australiens huvudstad?','Canberra',['Sydney','Melbourne','Perth']],
+ ['Vilket år föll Berlinmuren?','1989',['1987','1990','1991'],['Vem var Sovjetunionens ledare då?','Michail Gorbatjov',['Boris Jeltsin','Leonid Brezjnev','Jurij Andropov']]],
+ ['Vem var den första människan i rymden?','Jurij Gagarin',['Neil Armstrong','Valentina Teresjkova','Aleksej Leonov'],['Vilket år flög han?','1961',['1957','1959','1963']]],
 ];
 
 /* ---------- DATABAS (Firebase eller lokalt testläge) ---------- */
@@ -419,12 +447,13 @@ const asArr=a=>Array.isArray(a)?a:a?Object.values(a):[];
 /* ---------- RUND-LOGIK (körs av värden) ---------- */
 function spinState(r){
  const used=(room&&room.used)||{};
- const kind=drawKind(),on=online(),tgt=pick(on);
+ const kind=drawKind(),on=online(),cand=on.length>1?on.filter(p=>p.id!==used.lt):on,tgt=pick(cand.length?cand:on);
  const st={phase:'spin',round:r,kind,target:tgt.id,t:Date.now(),v:Date.now()};
  const upd={};
- if(kind==='solo'||kind==='alla'){const ag=activeGames();let g;do{g=pick(ag)}while(ag.length>1&&g.id===used.g);st.game=g.id;upd['used/g']=g.id}
+ upd['used/lt']=(kind==='solo'||kind==='trivia')?tgt.id:'';
+ if(kind==='solo'||kind==='alla'){const ag=poolFor(kind);let g;do{g=pick(ag)}while(ag.length>1&&g.id===used.g);st.game=g.id;upd['used/g']=g.id}
  if(kind==='kort'){const uc=asArr(used.c);let i;do{i=Math.floor(Math.random()*CARDS.length)}while(uc.includes(i));st.card=i;upd['used/c']=uc.concat(i).slice(-14)}
- if(kind==='trivia'){const ut=asArr(used.t);let i;do{i=Math.floor(Math.random()*TRIVIA.length)}while(ut.includes(i));st.triv=i;st.order=[0,1,2,3].sort(()=>Math.random()-.5);upd['used/t']=ut.concat(i).slice(-24)}
+ if(kind==='trivia'){const ut=asArr(used.t);let i;do{i=Math.floor(Math.random()*TRIVIA.length)}while(ut.includes(i));st.triv=i;st.order=[0,1,2,3].sort(()=>Math.random()-.5);upd['used/t']=ut.concat(i).slice(-40)}
  st.label=kind==='trivia'?'TRIVIA':kind==='kort'?'KORT':kind==='alla'?'ALLA':tgt.name;
  upd.state=st;return upd;
 }
@@ -456,6 +485,8 @@ function hostTick(){
   if(!missing.length&&once('play'+key))finishPlay();
  }
  if(st.phase==='triv'){const a=resOf()[st.target];if(a!=null&&once('triv'+key))finishTriv(a)}
+ if(st.phase==='triv2'){const a=(((room.res2||{})[st.round])||{})[st.target];if(a!=null&&once('triv2'+key))finishTriv2(a)}
+ if(st.phase==='result'&&st.out&&st.out.give&&!st.out.given){const g=((room.give||{})[st.round]);if(g&&once('give'+key))applyGive(g)}
 }
 function finishPlay(skip){
  if(!once('fp'+ST().round))return;
@@ -468,23 +499,42 @@ function finishPlay(skip){
   const r=rows[0]||{id:st.target,v:worst,skip:true},ok=!r.skip&&passes(g,r.v);
   if(!ok)upd['players/'+r.id+'/sips']=sipsOf(r.id)+pen.fail;
   out={type:'solo',id:r.id,txt:r.skip?'Inget resultat':g.fmt(r.v),ok,n:ok?pen.give:pen.fail,goal:g.goal(target(g))};
+  if(ok&&online().length>1)out.give={id:r.id,n:pen.give};
  }else{
   rows.sort((a,b)=>g.low?a.v-b.v:b.v-a.v);
-  const wv=rows.length?rows[rows.length-1].v:0;
-  rows.forEach(r=>{r.lose=r.v===wv;r.txt=r.skip?'Inget resultat':g.fmt(r.v);if(r.lose)upd['players/'+r.id+'/sips']=sipsOf(r.id)+pen.all});
-  out={type:'alla',rows:rows.map(r=>({id:r.id,txt:r.txt,lose:r.lose})),n:pen.all};
+  const nl=rows.length>6?2:1,wv=rows.length?rows[Math.max(0,rows.length-nl)].v:0;
+  rows.forEach(r=>{r.lose=g.low?r.v>=wv:r.v<=wv;r.txt=r.skip?'Inget resultat':g.fmt(r.v);if(r.lose)upd['players/'+r.id+'/sips']=sipsOf(r.id)+pen.all});
+  out={type:'alla',rows:rows.map(r=>({id:r.id,txt:r.txt,lose:r.lose})),n:pen.all,nl};
  }
  upd.state=Object.assign({},st,{phase:'result',out,v:Date.now()});
  U(upd);
 }
+const trivN=()=>({bad:K(4*PEN[S.pen].card),good:K(2)});
 function finishTriv(a){
  if(!once('ft'+ST().round))return;
  const st=ST(),q=TRIVIA[st.triv],opts=[q[1]].concat(q[2]),order=asArr(st.order);
- const chosen=opts[order[a]],ok=chosen===q[1];
- const bad=K(4*PEN[S.pen].card),good=K(2),upd={};
+ const chosen=opts[order[a]],ok=chosen===q[1],{bad,good}=trivN(),upd={};
+ if(ok&&q[3]){upd.state=Object.assign({},st,{phase:'triv2',chosen,order2:[0,1,2,3].sort(()=>Math.random()-.5),v:Date.now()});U(upd);return}
+ const out={type:'triv',id:st.target,ok,chosen,n:ok?good:bad};
  if(!ok)upd['players/'+st.target+'/sips']=sipsOf(st.target)+bad;
- upd.state=Object.assign({},st,{phase:'result',out:{type:'triv',id:st.target,ok,chosen,n:ok?good:bad},v:Date.now()});
+ else if(online().length>1)out.give={id:st.target,n:good};
+ upd.state=Object.assign({},st,{phase:'result',out,v:Date.now()});
  U(upd);
+}
+function finishTriv2(a){
+ if(!once('ft2'+ST().round))return;
+ const st=ST(),f=TRIVIA[st.triv][3],opts=[f[1]].concat(f[2]),order=asArr(st.order2);
+ const chosen2=opts[order[a]],ok=chosen2===f[1],{good}=trivN(),upd={};
+ const out={type:'triv',id:st.target,ok:true,chosen:st.chosen,f:{ok,chosen:chosen2},n:ok?good*2:good};
+ if(!ok)upd['players/'+st.target+'/sips']=sipsOf(st.target)+good;
+ else if(online().length>1)out.give={id:st.target,n:good*2};
+ upd.state=Object.assign({},st,{phase:'result',out,v:Date.now()});
+ U(upd);
+}
+function applyGive(g){
+ const upd={},st=ST();
+ Object.keys(g).forEach(id=>{const n=+g[id]||0;if(n>0&&(room.players||{})[id])upd['players/'+id+'/sips']=sipsOf(id)+n});
+ upd['state/out/given']=g;U(upd);
 }
 function finishCard(){
  if(!once('fc'+ST().round))return;
@@ -495,7 +545,7 @@ function finishCard(){
 }
 function startGame(){
  advanced={};
- const upd={res:null,jdone:null};
+ const upd={res:null,res2:null,give:null,jdone:null};
  plist().forEach(p=>upd['players/'+p.id+'/sips']=0);
  room.state={phase:'lobby',round:0};room.jdone=null;room.used=null;
  const s=spinState(1),used={};
@@ -631,7 +681,7 @@ function scPlay(){
  const waitList=()=>{const res=resOf();return '<ul class="wl">'+parts.map(id=>`<li><span>${esc(pname(id))}</span><span>${res[id]!=null?(all?'Klar ✓':esc(g.fmt(res[id]))):'spelar…'}</span></li>`).join('')+'</ul>'};
  const skipBtn=()=>isHost?'<button class="ghost" id="sk">Gå vidare utan de som inte är klara</button>':'';
  const bindSkip=()=>{const b=app.querySelector('#sk');if(b)b.addEventListener('click',()=>{if(once('skip'+st.round))finishPlay(true)})};
- const rule=all?'Alla spelar samtidigt! Sämst dricker '+pen.all+'.':esc(pname(st.target))+' spelar. Missar målet: '+pen.fail+' klunkar.';
+ const rule=all?'Alla spelar samtidigt! '+(parts.length>6?'De 2 sämsta dricker ':'Sämst dricker ')+pen.all+'.':esc(pname(st.target))+' spelar. Missar målet: '+pen.fail+' klunkar.';
  let local='intro';
  const showWait=(txt)=>{local='wait';app.innerHTML=`${header()}${chipsMP()}${txt||''}<div class="coaster w"><p class="mid" style="margin:0 0 8px">${esc(g.name)} – ${all?'resultat kommer när alla är klara':'väntar på '+esc(pname(st.target))}</p><div id="wl">${waitList()}</div></div><div class="grow"></div>${skipBtn()}`;bindSkip()};
  if(!mine){showWait(`<div class="coaster"><p class="mid" style="margin:0">${rule}</p><h2 style="margin-top:8px">${esc(g.name)}</h2><p style="margin:0">${esc(g.desc)}</p></div>`)}
@@ -666,35 +716,63 @@ function scCard(){
  return{update(){drawChips();refreshChips()}};
 }
 
-function scTriv(){
- const st=ST(),q=TRIVIA[st.triv],opts=[q[1]].concat(q[2]),order=asArr(st.order),mine=st.target===me;
- const bad=K(4*PEN[S.pen].card),good=K(2);
- app.innerHTML=`${header()}<div class="coaster" style="padding:24px 16px"><p class="mid" style="margin:0 0 4px">Svår trivia – ${mine?'du svarar!':esc(pname(st.target))+' svarar'}</p>
- <p style="margin:0 0 10px;font-weight:700">Fel svar: drick ${bad}. Rätt svar: dela ut ${good}.</p>
+function trivScreen(follow){
+ const st=ST(),q0=TRIVIA[st.triv],q=follow?q0[3]:q0,opts=[q[1]].concat(q[2]),order=asArr(follow?st.order2:st.order),mine=st.target===me;
+ const {bad,good}=trivN(),path=(follow?'/res2/':'/res/')+st.round+'/'+me;
+ const head=follow?`<div class="you ok" style="margin:0 0 10px">Rätt! Följdfråga!</div><p style="margin:0 0 10px;font-weight:700">Rätt igen: dela ut ${good*2}. Fel: drick ${good}.</p>`
+  :`<p style="margin:0 0 10px;font-weight:700">Fel svar: drick ${bad}. Rätt svar: dela ut ${good}.</p>`;
+ app.innerHTML=`${header()}<div class="coaster" style="padding:24px 16px"><p class="mid" style="margin:0 0 4px">${follow?'Följdfråga':'Svår trivia'} – ${mine?'du svarar!':esc(pname(st.target))+' svarar'}</p>
+ ${head}${follow?`<p style="margin:0 0 8px;font-size:14px">${esc(q0[0])} <b>${esc(q0[1])}</b></p>`:''}
  <div class="big" style="font-size:clamp(21px,6vw,30px)">${esc(q[0])}</div>
  <div class="tq">${order.map((o,i)=>`<button data-i="${i}" ${mine?'':'disabled'}>${esc(opts[o])}</button>`).join('')}</div></div>
  <div class="grow"></div>${chipsMP()}`;
- if(mine){vib([60,40,60]);app.querySelectorAll('.tq button').forEach(b=>b.addEventListener('click',()=>{if(resOf()[me]!=null)return;DB.set(ROOT()+'/res/'+st.round+'/'+me,+b.dataset.i);app.querySelectorAll('.tq button').forEach(x=>x.disabled=true);b.classList.add('pick')}))}
+ if(follow)SFX.go();
+ if(mine){vib([60,40,60]);let sent=false;app.querySelectorAll('.tq button').forEach(b=>b.addEventListener('click',()=>{if(sent)return;sent=true;DB.set(ROOT()+path,+b.dataset.i);app.querySelectorAll('.tq button').forEach(x=>x.disabled=true);b.classList.add('pick')}))}
  return{update:refreshChips};
 }
+const scTriv=()=>trivScreen(false),scTriv2=()=>trivScreen(true);
 
 function scResult(){
- const st=ST(),o=st.out||{};let html='',lost=false,n=o.n;
+ const st0=ST();let alloc={},played=false;
+ const draw=()=>{
+ const st=ST(),o=st.out||{};let html='',lost=false;
  if(o.type==='solo'){lost=o.id===me&&!o.ok;
   html=`<div class="coaster round" style="${o.ok?'background:#1fbf6b':''}"><p class="mid" style="margin:0">${esc(pname(o.id))}: ${esc(o.txt)}</p><div class="big">${o.ok?'Klarat!':'Drick '+o.n}</div><p style="margin:6px 0 0;font-weight:600">${o.ok?esc(pname(o.id))+' delar ut '+o.n:'Mål: '+esc(o.goal)}</p></div>`;
-  if(o.id===me)html+=youLine(!o.ok,o.n).replace('Du klarade dig','Du klarade det – dela ut '+o.n);
+  if(o.id===me&&!o.ok)html+=youLine(true,o.n);
  }else if(o.type==='alla'){const rows=asArr(o.rows),losers=rows.filter(r=>r.lose);lost=losers.some(r=>r.id===me);
-  html=`<div class="coaster"><h2>${esc(gameById(st.game).name)} – resultat</h2><ul class="rank">${rows.map((r,i)=>`<li class="${r.lose?'lose':''}${r.id===me?' meh':''}"><span>${i+1}. ${esc(pname(r.id))}</span><span>${esc(r.txt)}</span></li>`).join('')}</ul></div>
-  <div class="coaster round" style="max-width:240px"><p class="mid" style="margin:0">Drick ${o.n}</p><div class="big">${losers.map(r=>esc(pname(r.id))).join(' & ')}</div></div>`;
+  html+=`<div class="coaster"><h2>${esc(gameById(st.game).name)} – resultat</h2><ul class="rank">${rows.map((r,i)=>`<li class="${r.lose?'lose':''}${r.id===me?' meh':''}"><span>${i+1}. ${esc(pname(r.id))}</span><span>${esc(r.txt)}</span></li>`).join('')}</ul></div>
+  <div class="coaster round" style="max-width:240px"><p class="mid" style="margin:0">Drick ${o.n}${o.nl>1?' (de '+o.nl+' sämsta)':''}</p><div class="big">${losers.map(r=>esc(pname(r.id))).join(' & ')}</div></div>`;
   if(rows.some(r=>r.id===me))html+=youLine(lost,o.n);
  }else if(o.type==='triv'){const q=TRIVIA[st.triv];lost=o.id===me&&!o.ok;
-  html=`<div class="coaster"><p class="mid" style="margin:0 0 6px">${esc(q[0])}</p><p style="margin:0">${esc(pname(o.id))} svarade <b>${esc(o.chosen)}</b></p><div class="big" style="margin-top:8px">${o.ok?'Rätt!':'Fel!'}</div><p style="margin:6px 0 0;font-weight:700">Rätt svar: ${esc(q[1])}</p><p style="margin:6px 0 0;font-weight:700">${o.ok?esc(pname(o.id))+' delar ut '+o.n:esc(pname(o.id))+' dricker '+o.n}</p></div>`;
-  if(o.id===me)html+=youLine(!o.ok,o.n).replace('Du klarade dig','Rätt – dela ut '+o.n);
+  const f=o.f,fq=q[3],fin=f?f.ok:o.ok;lost=o.id===me&&!fin;
+  html=`<div class="coaster"><p class="mid" style="margin:0 0 6px">${esc(q[0])}</p><p style="margin:0">${esc(pname(o.id))} svarade <b>${esc(o.chosen)}</b> – ${o.ok?'rätt':'fel'}${o.ok?'':', rätt svar: <b>'+esc(q[1])+'</b>'}</p>
+  ${f?`<p class="mid" style="margin:12px 0 4px">Följdfråga: ${esc(fq[0])}</p><p style="margin:0">Svar: <b>${esc(f.chosen)}</b> – ${f.ok?'rätt':'fel'}${f.ok?'':', rätt svar: <b>'+esc(fq[1])+'</b>'}</p>`:''}
+  <div class="big" style="margin-top:8px">${fin?'Rätt!':'Fel!'}</div><p style="margin:6px 0 0;font-weight:700">${fin?esc(pname(o.id))+' delar ut '+o.n:esc(pname(o.id))+' dricker '+o.n}</p></div>`;
+  if(o.id===me)html+=youLine(!fin,o.n).replace('Du klarade dig','Rätt – dela ut '+o.n);
  }
- if(lost)SFX.lose();else SFX.win();
- app.innerHTML=header()+html+`<div class="grow"></div>${chipsMP()}${hostOnly('<button class="y" id="nx">'+(S.rounds&&st.round>=S.rounds?'Se slutresultat':'Nästa runda')+'</button>')}`;
+ /* utdelning */
+ const gv=o.give,pending=gv&&!o.given;
+ if(gv){
+  if(o.given){const g=o.given;const list=Object.keys(g).filter(id=>+g[id]>0).map(id=>esc(pname(id))+' +'+g[id]).join(', ');
+   html+=`<div class="coaster w"><p class="mid" style="margin:0">${esc(pname(gv.id))} delade ut</p><p style="margin:6px 0 0">${list||'inget'}</p></div>`}
+  else if(gv.id===me){const used=Object.values(alloc).reduce((a,b)=>a+b,0),left=gv.n-used;
+   html+=`<div class="coaster w"><p class="mid" style="margin:0">Dela ut ${gv.n} klunkar</p><p style="margin:4px 0 0;font-size:14px">Tryck på ett namn för att ge 1. Kvar: <b>${left}</b></p>
+   <div class="chips">${online().filter(p=>p.id!==me).map(p=>`<button class="chip gchip ${alloc[p.id]?'on':''}" data-i="${esc(p.id)}">${esc(p.name)}${alloc[p.id]?' +'+alloc[p.id]:''}</button>`).join('')}</div>
+   <div class="row"><button class="ghost" id="gr">Nollställ</button><button class="y" id="gs" ${left?'disabled':''}>Dela ut</button></div></div>`}
+  else html+=`<div class="coaster w"><p style="margin:0">${esc(pname(gv.id))} delar ut ${gv.n} klunkar…</p></div>`;
+ }
+ if(!played){played=true;if(lost)SFX.lose();else SFX.win()}
+ const last=S.rounds&&st.round>=S.rounds;
+ app.innerHTML=header()+html+`<div class="grow"></div>${chipsMP()}${hostOnly('<button class="y" id="nx" '+(pending?'disabled':'')+'>'+(pending?'Väntar på utdelningen…':last?'Se slutresultat':'Nästa runda')+'</button>'+(pending?'<button class="ghost" id="ns">Hoppa över utdelningen</button>':''))}`;
  const nx=app.querySelector('#nx');if(nx)nx.addEventListener('click',()=>{if(once('next'+st.round))U(nextUpd())});
- return{update:refreshChips};
+ const ns=app.querySelector('#ns');if(ns)ns.addEventListener('click',()=>{if(once('next'+st.round))U(nextUpd())});
+ app.querySelectorAll('.gchip').forEach(b=>b.addEventListener('click',()=>{const used=Object.values(alloc).reduce((a,c)=>a+c,0);if(used>=gv.n)return;alloc[b.dataset.i]=(alloc[b.dataset.i]||0)+1;SFX.tap();draw()}));
+ const gr=app.querySelector('#gr');if(gr)gr.addEventListener('click',()=>{alloc={};draw()});
+ const gs=app.querySelector('#gs');if(gs)gs.addEventListener('click',()=>{gs.disabled=true;DB.set(ROOT()+'/give/'+st.round,alloc)});
+ };
+ draw();
+ let lastSig=JSON.stringify((st0.out||{}).given||null);
+ return{update(){const sig=JSON.stringify((ST().out||{}).given||null);if(sig!==lastSig){lastSig=sig;draw()}else refreshChips()}};
 }
 
 function scFinal(){
@@ -708,7 +786,7 @@ function scFinal(){
  app.querySelector('#lv').addEventListener('click',leave);
  return{};
 }
-const SCREENS={lobby:scLobby,spin:scSpin,jinda:scJinda,play:scPlay,card:scCard,triv:scTriv,result:scResult,final:scFinal};
+const SCREENS={lobby:scLobby,spin:scSpin,jinda:scJinda,play:scPlay,card:scCard,triv:scTriv,triv2:scTriv2,result:scResult,final:scFinal};
 
 /* ---------- START ---------- */
 const boot=()=>{
@@ -719,7 +797,7 @@ const boot=()=>{
  /* återanslut automatiskt efter omladdning om vi redan var med i rummet */
  if(hc.length===4&&saved){DB.get('rooms/'+hc).then(r=>{if(r&&(r.players||{})[me])connect(hc)})}
 };
-if(/[?&]test/.test(location.search))window.__bj={db:()=>DB,root:()=>ROOT(),me:()=>me,room:()=>room};
+if(/[?&]test/.test(location.search))window.__bj={db:()=>DB,root:()=>ROOT(),me:()=>me,room:()=>room,T:()=>TRIVIA};
 boot();
 
 }
