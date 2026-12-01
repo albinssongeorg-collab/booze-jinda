@@ -402,7 +402,7 @@ function makeFirebase(cfg){
   onDis:(p,v)=>d.ref(p).onDisconnect().set(v)};
 }
 function makeLocal(){
- let tree={};const subs=[];let bc=null;
+ let tree={};const subs=[];let bc=null;const LAG=+(new URLSearchParams(location.search).get('lag')||0);
  try{bc=new BroadcastChannel('booze-jinda-test')}catch(e){}
  const getAt=p=>p.split('/').reduce((o,k)=>o==null?undefined:o[k],tree);
  const setAt=(p,v)=>{const ks=p.split('/');let o=tree;for(let i=0;i<ks.length-1;i++){if(typeof o[ks[i]]!=='object'||o[ks[i]]===null)o[ks[i]]={};o=o[ks[i]]}
@@ -410,16 +410,16 @@ function makeLocal(){
  const fire=()=>setTimeout(()=>subs.forEach(s=>s.cb(clean(getAt(s.p))??null)),0);
  const apply=m=>{if(m.op==='set')setAt(m.p,m.v);else if(m.op==='update')Object.keys(m.v).forEach(k=>setAt(m.p+'/'+k,m.v[k]))};
  const send=m=>{if(bc)bc.postMessage(m)};
- if(bc)bc.onmessage=e=>{const m=e.data;
+ if(bc)bc.onmessage=e=>setTimeout(()=>{const m=e.data;
   if(m.op==='hello'){if(Object.keys(tree).length)send({op:'tree',tree})}
   else if(m.op==='tree'){if(!Object.keys(tree).length){tree=m.tree;fire()}}
-  else{apply(m);fire()}};
+  else{apply(m);fire()}},LAG);
  send({op:'hello'});
  const w=m=>{apply(m);fire();send(m);return Promise.resolve()};
  const dis=[];addEventListener('pagehide',()=>dis.forEach(([p,v])=>w({op:'set',p,v})));
  return{local:true,
   sub(p,cb){const s={p,cb};subs.push(s);setTimeout(()=>cb(clean(getAt(p))??null),0);return()=>subs.splice(subs.indexOf(s),1)},
-  get:p=>new Promise(r=>setTimeout(()=>r(clean(getAt(p))??null),250)),
+  get:p=>new Promise(r=>setTimeout(()=>r(clean(getAt(p))??null),250+LAG*3)),
   set:(p,v)=>w({op:'set',p,v:clean(v)}),
   update:(p,v)=>w({op:'update',p,v:clean(v)}),
   onDis:(p,v)=>{dis.push([p,v])}};
@@ -476,7 +476,7 @@ function readyToAdvance(st){
  if(st.phase==='spin')return Date.now()-st.t>9000;
  return false;
 }
-function retryKeys(st){const k=st.phase+st.round+':'+st.v;['spin','play','triv','triv2','give'].forEach(x=>delete advanced[x+k]);['fp','ft','ft2'].forEach(x=>delete advanced[x+st.round])}
+function retryKeys(st){finishing=null;const k=st.phase+st.round+':'+st.v;['spin','play','triv','triv2','give'].forEach(x=>delete advanced[x+k]);['fp','ft','ft2'].forEach(x=>delete advanced[x+st.round])}
 function hostTick(){
  if(!room)return;
  const on=online();
@@ -500,14 +500,17 @@ function hostTick(){
  if(st.phase==='play'){
   const res=resOf(),parts=asArr(st.parts);
   const missing=parts.filter(id=>res[id]==null&&((room.players||{})[id]||{}).on!==false&&(room.players||{})[id]);
-  if(!missing.length&&once('play'+key))finishPlay();
+  if(!missing.length)finishPlay();
  }
  if(st.phase==='triv'){const a=resOf()[st.target];if(a!=null&&once('triv'+key))finishTriv(a)}
  if(st.phase==='triv2'){const a=(((room.res2||{})[st.round])||{})[st.target];if(a!=null&&once('triv2'+key))finishTriv2(a)}
  if(st.phase==='result'&&st.out&&st.out.give&&!st.out.given){const g=((room.give||{})[st.round]);if(g&&once('give'+key))applyGive(g)}
 }
+let finishing=null;
 function finishPlay(skip){
- if(!once('fp'+ST().round))return;
+ const st0=ST();if(st0.phase!=='play'||!isHost)return;
+ if(finishing===st0.v)return;finishing=st0.v;
+ setTimeout(()=>{const n=ST();if(n.phase==='play'&&n.v===st0.v)finishing=null},2500);
  const st=ST(),g=gameById(st.game),res=resOf(),pen=pm(),upd={};
  const parts=asArr(st.parts).filter(id=>(room.players||{})[id]);
  const worst=g.low?1e9:-1;
@@ -573,7 +576,13 @@ function startGame(){
 }
 
 /* ---------- RENDERING ---------- */
+let pendingRoom,rafQ=0;
 function onRoom(r){
+ pendingRoom=r;if(rafQ)return;
+ const run=()=>{rafQ=0;applyRoom(pendingRoom)};
+ rafQ=1;if(document.visibilityState==='visible'&&window.requestAnimationFrame)requestAnimationFrame(run);else setTimeout(run,0);
+}
+function applyRoom(r){
  if(!r){room=null;leaveLocal('Rummet finns inte längre.');return}
  room=r;isHost=r.host===me;
  S=Object.assign({},DEF,r.settings||{},LOCALP);S.off=asArr(S.off);
@@ -599,7 +608,7 @@ function scStart(msg){
  <div class="coaster" style="margin-top:18px"><h2>Gå med i ett rum</h2><input id="cd" maxlength="4" placeholder="Rumskod" autocomplete="off" style="text-transform:uppercase;text-align:center;font-size:22px;letter-spacing:.2em" value="${esc(hc)}"><button id="jn">Gå med</button></div>
  <button class="y" id="cr">Skapa nytt rum</button>
  <p class="note" id="er"></p><div class="grow"></div>
- <p class="note">Förloraren tar klunkar. Det går lika bra med vatten eller läsk. Drick med måtta.</p><p class="note" style="opacity:.5">Version 3</p>`;
+ <p class="note">Förloraren tar klunkar. Det går lika bra med vatten eller läsk. Drick med måtta.</p><p class="note" style="opacity:.5">Version 4</p>`;
  const nm=app.querySelector('#nm'),er=app.querySelector('#er');
  const nameOk=()=>{const v=nm.value.trim();if(!v){er.textContent='Skriv ditt namn först.';nm.focus();return null}store('bj-name',v);askMotion();return v};
  app.querySelector('#cr').addEventListener('click',async()=>{const n=nameOk();if(!n)return;er.textContent='Skapar rum…';
@@ -701,7 +710,7 @@ function scPlay(){
  const st=ST(),g=gameById(st.game),parts=asArr(st.parts),mine=parts.includes(me),pen=pm(),all=st.kind==='alla';
  const waitList=()=>{const res=resOf();return '<ul class="wl">'+parts.map(id=>`<li><span>${esc(pname(id))}</span><span>${res[id]!=null?(all?'Klar ✓':esc(g.fmt(res[id]))):'spelar…'}</span></li>`).join('')+'</ul>'};
  const skipBtn=()=>isHost?'<button class="ghost" id="sk">Gå vidare utan de som inte är klara</button>':'';
- const bindSkip=()=>{const b=app.querySelector('#sk');if(b)b.addEventListener('click',()=>{if(once('skip'+st.round))finishPlay(true)})};
+ const bindSkip=()=>{const b=app.querySelector('#sk');if(b)b.addEventListener('click',()=>{if(!isHost)return;b.disabled=true;b.textContent='Går vidare…';finishPlay(true);setTimeout(()=>{if(ST().phase==='play'&&b.isConnected){b.disabled=false;b.textContent='Gå vidare utan de som inte är klara'}},3000)})};
  const rule=all?'Alla spelar samtidigt! '+(parts.length>6?'De 2 sämsta dricker ':'Sämst dricker ')+pen.all+'.':esc(pname(st.target))+' spelar. Missar målet: '+pen.fail+' klunkar.';
  let local='intro';
  const showWait=(txt)=>{local='wait';app.innerHTML=`${header()}${chipsMP()}${txt||''}<div class="coaster w"><p class="mid" style="margin:0 0 8px">${esc(g.name)} – ${all?'resultat kommer när alla är klara':'väntar på '+esc(pname(st.target))}</p><div id="wl">${waitList()}</div></div><div class="grow"></div>${skipBtn()}`;bindSkip()};
